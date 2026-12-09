@@ -1,6 +1,18 @@
 # Cadence — Multi-Tenant Team Workspace & Project Management SaaS
 
+[![Cadence CI](https://github.com/Alifotoohnezhad/cadence/actions/workflows/ci.yml/badge.svg)](https://github.com/Alifotoohnezhad/cadence/actions/workflows/ci.yml)
+[![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5_Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Vitest](https://img.shields.io/badge/Tested_with-Vitest-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Figma Design](https://img.shields.io/badge/Figma-Design_System-6A2FC8?logo=figma&logoColor=white)](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf)
+[![License: MIT](https://img.shields.io/badge/License-MIT-9D71E8.svg)](./LICENSE)
+
 A production-minded, bilingual (**English LTR & Persian RTL**) multi-tenant project management and team collaboration platform built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **MongoDB**.
+
+> **Design System:** Full bilingual (EN/FA · Dark/Light · Desktop/Tablet/Mobile) Royal Amethyst Glassmorphism UI Kit available in [Figma](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf).
+> **Architecture Docs:** See [ARCHITECTURE.md](./ARCHITECTURE.md) for Multi-Tenancy, RBAC + Custom Member Overrides, and Manager Approval state machine details.
 
 ---
 
