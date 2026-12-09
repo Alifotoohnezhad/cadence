@@ -1,0 +1,26 @@
+{
+  "common": {
+    "appName": "کیدنس",
+    "tagline": "پلتفرم چندسازمانی مدیریت پروژه و همکاری تیمی",
+    "searchPlaceholder": "جستجو در تسک‌ها، پروژه‌ها و اعضا...",
+    "newTask": "تسک جدید",
+    "switchLanguage": "English",
+    "toggleTheme": "تغییر تم"
+  },
+  "nav": {
+    "overview": "نمای کلی",
+    "projects": "پروژه‌ها",
+    "myTasks": "تسک‌های من",
+    "approvals": "صف تأیید مدیر",
+    "inbox": "اعلان‌ها",
+    "calendar": "تقویم شمسی",
+    "analytics": "آمار و تحلیل",
+    "members": "اعضا و نقش‌ها",
+    "settings": "تنظیمات"
+  },
+  "foundation": {
+    "statusReady": "معماری و زیرساخت پروژه آماده است",
+    "heroTitle": "معماری پایه کیدنس (Cadence) با موفقیت راه‌اندازی شد",
+    "heroDescription": "ساختار ماژولار Next.js App Router + TypeScript + Tailwind CSS (تم شیشه‌ای Royal Amethyst) + MongoDB با سیستم چندسازمانی، RBAC و فرآیند تأیید نهایی تسک توسط مدیر."
+  }
+}

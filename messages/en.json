@@ -1,0 +1,26 @@
+{
+  "common": {
+    "appName": "Cadence",
+    "tagline": "Multi-Tenant Team Workspace & Project Management Platform",
+    "searchPlaceholder": "Search tasks, projects, members...",
+    "newTask": "New Task",
+    "switchLanguage": "فارسی",
+    "toggleTheme": "Toggle theme"
+  },
+  "nav": {
+    "overview": "Overview",
+    "projects": "Projects",
+    "myTasks": "My Tasks",
+    "approvals": "Manager Approvals",
+    "inbox": "Inbox",
+    "calendar": "Calendar",
+    "analytics": "Analytics",
+    "members": "Members & Roles",
+    "settings": "Settings"
+  },
+  "foundation": {
+    "statusReady": "Architecture & Foundation Ready",
+    "heroTitle": "Cadence Production Architecture Initialized",
+    "heroDescription": "Modular Next.js App Router + TypeScript + Tailwind CSS (Royal Amethyst Glassmorphism) + MongoDB Multi-Tenant RBAC & Manager Task Approval Engine."
+  }
+}
