@@ -4,7 +4,8 @@
   "private": true,
   "description": "Cadence — Multi-Tenant Team Workspace & Project Management SaaS (Next.js, TypeScript, Tailwind CSS, MongoDB)",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
+    "dev:webpack": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

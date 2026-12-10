@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  devIndicators: false,
   serverExternalPackages: ["mongoose", "pino"],
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns", "date-fns-jalali"],

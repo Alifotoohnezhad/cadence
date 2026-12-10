@@ -1,3 +1,4 @@
+import { cache } from "react";
 import mongoose from "mongoose";
 import { cookies } from "next/headers";
 import { AppError } from "@/lib/api/response";
@@ -97,8 +98,9 @@ export async function requireAuthenticatedUser(request?: Request): Promise<Authe
 /**
  * Enforces strict Multi-Tenant Isolation by verifying that `userId` holds an active
  * Membership in the target workspace (lookup by ObjectId or slug).
+ * Memoized per-request with React `cache()` so nested layouts and pages share a single DB lookup.
  */
-export async function requireWorkspaceAccess(
+export const requireWorkspaceAccess = cache(async function requireWorkspaceAccess(
   workspaceIdOrSlug: string,
   userId: string
 ): Promise<WorkspaceAccessContext> {
@@ -134,4 +136,4 @@ export async function requireWorkspaceAccess(
     role: membership.role,
     customPermissions: membership.customPermissions ?? {},
   };
-}
+});
