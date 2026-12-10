@@ -25,6 +25,8 @@ export interface ITask extends Document {
   labels: string[];
   subtasks: ISubtask[];
   position: number;
+  /** Optimistic concurrency counter incremented on each update */
+  version: number;
   // Manager Approval Workflow Metadata
   submittedForApprovalAt?: Date | null;
   submittedById?: Types.ObjectId | null;
@@ -61,6 +63,7 @@ const TaskSchema = new Schema<ITask>(
     labels: [{ type: String, trim: true }],
     subtasks: [SubtaskSchema],
     position: { type: Number, default: 0 },
+    version: { type: Number, default: 1 },
     submittedForApprovalAt: { type: Date, default: null },
     submittedById: { type: Schema.Types.ObjectId, ref: "User", default: null },
     approvedAt: { type: Date, default: null },

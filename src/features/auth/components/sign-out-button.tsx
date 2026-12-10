@@ -1,0 +1,31 @@
+"use client";
+
+import { useState } from "react";
+import { signOut } from "next-auth/react";
+import { Loader2, LogOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+export function SignOutButton() {
+  const [loading, setLoading] = useState(false);
+
+  async function handleSignOut() {
+    setLoading(true);
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => null);
+    await signOut({ callbackUrl: "/login" });
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="glass"
+      size="sm"
+      className="h-9 px-3.5"
+      disabled={loading}
+      onClick={handleSignOut}
+      aria-label="Sign out"
+    >
+      {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />}
+      <span className="hidden sm:inline">Sign Out</span>
+    </Button>
+  );
+}

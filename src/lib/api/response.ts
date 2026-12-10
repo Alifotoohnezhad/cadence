@@ -26,6 +26,8 @@ export function apiSuccess<T>(
   );
 }
 
+export const ok = apiSuccess;
+
 export function apiError(
   code: string,
   message: string,

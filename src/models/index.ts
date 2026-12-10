@@ -7,3 +7,4 @@ export * from "./Comment.model";
 export * from "./Notification.model";
 export * from "./ActivityLog.model";
 export * from "./Invitation.model";
+export * from "./RefreshSession.model";
