@@ -1,0 +1,349 @@
+"use client";
+
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import {
+  BarChart3,
+  Bell,
+  CalendarDays,
+  CheckSquare,
+  ChevronDown,
+  FolderKanban,
+  LayoutDashboard,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  ShieldCheck,
+  Users,
+  X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CadenceLogo } from "@/components/ui/cadence-logo";
+import { Breadcrumbs } from "@/components/layout/breadcrumbs";
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { SignOutButton } from "@/features/auth/components/sign-out-button";
+import { cn } from "@/lib/utils";
+import type { WorkspaceRole } from "@/types/domain";
+
+const LazyCommandMenu = dynamic(
+  () => import("@/components/layout/command-menu").then((m) => m.CommandMenu),
+  { ssr: false }
+);
+
+export interface AppShellWorkspaceItem {
+  id: string;
+  name: string;
+  slug: string;
+  role: WorkspaceRole;
+}
+
+interface AppShellProps {
+  workspaceId: string;
+  workspaceSlug: string;
+  workspaceName: string;
+  userRole: WorkspaceRole;
+  userName: string;
+  userEmail: string;
+  workspaces: AppShellWorkspaceItem[];
+  pendingApprovalsCount: number;
+  unreadNotificationsCount: number;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  workspaceId,
+  workspaceSlug,
+  workspaceName,
+  userRole,
+  userName,
+  userEmail,
+  workspaces,
+  pendingApprovalsCount,
+  unreadNotificationsCount,
+  children,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const tNav = useTranslations("nav");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  const base = `/app/${workspaceSlug}`;
+  const navItems = [
+    { href: base, label: tNav("overview"), icon: LayoutDashboard, exact: true },
+    { href: `${base}/projects`, label: tNav("projects"), icon: FolderKanban },
+    { href: `${base}/tasks`, label: tNav("myTasks"), icon: CheckSquare },
+    {
+      href: `${base}/approvals`,
+      label: tNav("approvals"),
+      icon: ShieldCheck,
+      badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+      badgeVariant: "warning" as const,
+    },
+    {
+      href: `${base}/inbox`,
+      label: tNav("inbox"),
+      icon: Bell,
+      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+      badgeVariant: "amethyst" as const,
+    },
+    { href: `${base}/calendar`, label: tNav("calendar"), icon: CalendarDays },
+    { href: `${base}/analytics`, label: tNav("analytics"), icon: BarChart3 },
+    { href: `${base}/members`, label: tNav("members"), icon: Users },
+    { href: `${base}/settings`, label: tNav("settings"), icon: Settings },
+  ];
+
+  const isActive = (href: string, exact?: boolean) => {
+    if (exact) return pathname === href;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const renderSidebarContent = (collapsed: boolean) => (
+    <div className="flex h-full flex-col">
+      {/* Brand + Collapse */}
+      <div className="flex h-16 items-center justify-between border-b border-border/25 px-4">
+        <Link href={base} className="group flex items-center gap-2 overflow-hidden">
+          <CadenceLogo size={32} showWordmark={!collapsed} />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-amethyst-600/15 hover:text-foreground lg:inline-flex"
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {/* Workspace Switcher */}
+      {!collapsed ? (
+        <div className="relative border-b border-border/25 p-3">
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-amethyst-400/25 bg-amethyst-600/10 px-3 py-2.5 text-start transition-colors hover:border-amethyst-400/50"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-foreground">{workspaceName}</p>
+              <p className="truncate text-[11px] uppercase tracking-wider text-amethyst-400">
+                {userRole}
+              </p>
+            </div>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                switcherOpen && "rotate-180"
+              )}
+            />
+          </button>
+
+          {switcherOpen ? (
+            <div className="glass-elevated absolute inset-x-3 top-full z-30 mt-1.5 space-y-1 p-2">
+              {workspaces.map((ws) => (
+                <Link
+                  key={ws.id}
+                  href={`/app/${ws.slug}`}
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    setMobileOpen(false);
+                  }}
+                  className={cn(
+                    "flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
+                    ws.slug === workspaceSlug
+                      ? "bg-amethyst-600/20 text-foreground"
+                      : "text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
+                  )}
+                >
+                  <span className="truncate">{ws.name}</span>
+                  <Badge variant="amethyst" className="text-[10px] uppercase">
+                    {ws.role}
+                  </Badge>
+                </Link>
+              ))}
+              <Link
+                href="/onboarding"
+                onClick={() => setSwitcherOpen(false)}
+                className="flex items-center gap-2 rounded-lg border-t border-border/25 px-2.5 pt-2.5 pb-1.5 text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Create Workspace</span>
+              </Link>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Navigation Links */}
+      <nav aria-label="Workspace Navigation" className="flex-1 space-y-1 overflow-y-auto p-3">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.href, item.exact);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              title={collapsed ? item.label : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                collapsed && "justify-center px-2",
+                active
+                  ? "border border-amethyst-400/40 bg-amethyst-600/20 text-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
+              )}
+            >
+              <Icon className={cn("h-4 w-4 shrink-0", active && "text-amethyst-400")} />
+              {!collapsed ? (
+                <>
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {item.badge !== undefined ? (
+                    <Badge variant={item.badgeVariant} className="min-h-[20px] px-2 text-[10px]">
+                      {item.badge}
+                    </Badge>
+                  ) : null}
+                </>
+              ) : null}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Bottom User Card */}
+      <div className="border-t border-border/25 p-3">
+        {!collapsed ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-amethyst-600/10 p-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-foreground">{userName}</p>
+              <p className="truncate text-[11px] text-muted-foreground" dir="ltr">
+                {userEmail}
+              </p>
+            </div>
+            <SignOutButton />
+          </div>
+        ) : (
+          <div className="flex justify-center">
+            <SignOutButton />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="relative flex min-h-screen bg-background">
+      {/* Subtle Ambient Background Glow */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-32 left-1/3 h-[420px] w-[420px] rounded-full bg-amethyst-600/15 blur-[150px]" />
+        <div className="absolute bottom-0 right-1/4 h-[360px] w-[360px] rounded-full bg-amethyst-400/10 blur-[140px]" />
+      </div>
+
+      {/* Desktop Fixed Sidebar */}
+      <aside
+        className={cn(
+          "sticky top-0 hidden h-screen shrink-0 border-e border-border/30 bg-sidebar/85 backdrop-blur-xl transition-all duration-300 lg:block",
+          sidebarCollapsed ? "w-[76px]" : "w-[260px]"
+        )}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Sidebar */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-amethyst-950/70 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-[270px] flex-col border-e border-border/35 bg-sidebar shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
+              className="absolute end-3 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-amethyst-600/15 hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {renderSidebarContent(false)}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Sticky Glass Bar */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/25 bg-sidebar/75 px-4 backdrop-blur-xl sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              type="button"
+              variant="glass"
+              size="icon"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </Button>
+            <Breadcrumbs workspaceSlug={workspaceSlug} workspaceName={workspaceName} />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Command Menu Trigger */}
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open global command menu"
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-medium text-muted-foreground backdrop-blur-md transition-all hover:border-amethyst-400/70 hover:text-foreground dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
+            >
+              <Search className="h-3.5 w-3.5 text-amethyst-400" />
+              <span className="hidden md:inline">Search...</span>
+              <kbd
+                dir="ltr"
+                className="hidden rounded bg-amethyst-600/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amethyst-400 sm:inline"
+              >
+                ⌘K
+              </kbd>
+            </button>
+
+            <Link
+              href={`${base}/inbox`}
+              aria-label="Inbox notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-amethyst-200/80 bg-white/85 text-foreground backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-amethyst-400/70 dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadNotificationsCount > 0 ? (
+                <span className="absolute -end-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amethyst-600 px-1 text-[10px] font-bold text-white">
+                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+                </span>
+              ) : null}
+            </Link>
+
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
+        </header>
+
+        {/* Routed Workspace Page */}
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+      </div>
+
+      {/* Lazy-Loaded Command Menu Modal */}
+      {commandOpen ? (
+        <LazyCommandMenu
+          workspaceId={workspaceId}
+          workspaceSlug={workspaceSlug}
+          open={commandOpen}
+          onOpenChange={setCommandOpen}
+        />
+      ) : null}
+    </div>
+  );
+}

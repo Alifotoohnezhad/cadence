@@ -1,0 +1,422 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  FolderKanban,
+  LayoutGrid,
+  List,
+  Loader2,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
+import { Input } from "@/components/ui/input";
+import { apiFetch } from "@/lib/http/api-client";
+import type { ProjectItemDTO } from "@/features/tasks/types";
+import type { TaskPriority } from "@/types/domain";
+
+interface ProjectsManagerProps {
+  workspaceId: string;
+  workspaceSlug: string;
+  initialProjects: ProjectItemDTO[];
+  canCreate: boolean;
+  canDelete: boolean;
+}
+
+export function ProjectsManager({
+  workspaceId,
+  workspaceSlug,
+  initialProjects,
+  canCreate,
+  canDelete,
+}: ProjectsManagerProps) {
+  const router = useRouter();
+  const [projects, setProjects] = useState<ProjectItemDTO[]>(initialProjects);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // Create form state
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [priority, setPriority] = useState<TaskPriority>("high");
+  const [requireManagerApproval, setRequireManagerApproval] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+
+  const filtered = projects.filter((p) => {
+    const matchesSearch =
+      !search.trim() ||
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.description.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === "all" || p.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  async function handleCreateProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (name.trim().length < 2) {
+      toast.error("Project name must be at least 2 characters.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{ project: ProjectItemDTO }>(
+        `/api/workspaces/${workspaceId}/projects`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: name.trim(),
+            description: description.trim() || undefined,
+            priority,
+            requireManagerApproval,
+          }),
+        }
+      );
+
+      setProjects((prev) => [res.project, ...prev]);
+      setName("");
+      setDescription("");
+      setCreateOpen(false);
+      toast.success(`Project "${res.project.name}" created!`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create project.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteProject(project: ProjectItemDTO) {
+    if (!confirm(`Archive project "${project.name}" and its tasks?`)) return;
+    try {
+      await apiFetch(`/api/workspaces/${workspaceId}/projects/${project.id}`, {
+        method: "DELETE",
+      });
+      setProjects((prev) => prev.filter((p) => p.id !== project.id));
+      toast.success(`Archived "${project.name}"`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not archive project.");
+    }
+  }
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Projects
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage workspace initiatives, open Kanban boards, and enforce Manager Approval gates.
+          </p>
+        </div>
+
+        {canCreate ? (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>New Project</span>
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Filters Toolbar */}
+      <GlassCard className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex min-w-[220px] flex-1 items-center gap-2">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter projects by name or description..."
+            startIcon={<Search className="h-4 w-4" />}
+            className="h-9"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter projects by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="planning">Planning</option>
+            <option value="on_hold">On Hold</option>
+            <option value="completed">Completed</option>
+          </select>
+
+          <div className="flex items-center rounded-[10px] border border-border/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              aria-label="Grid view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "grid"
+                  ? "bg-amethyst-600 text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              aria-label="List view"
+              className={`rounded-lg p-1.5 transition-colors ${
+                viewMode === "list"
+                  ? "bg-amethyst-600 text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </GlassCard>
+
+      {/* Empty State or Projects */}
+      {filtered.length === 0 ? (
+        <GlassCard className="flex flex-col items-center gap-3 py-14 text-center">
+          <FolderKanban className="h-10 w-10 text-amethyst-400/70" />
+          <p className="text-base font-semibold text-foreground">No projects found</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Adjust your filters or create a new project to launch a Drag & Drop Kanban board.
+          </p>
+        </GlassCard>
+      ) : viewMode === "grid" ? (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((project) => {
+            const pct =
+              project.taskCount > 0 ? Math.round((project.doneCount / project.taskCount) * 100) : 0;
+            return (
+              <GlassCard
+                key={project.id}
+                className="glass-interactive flex h-full flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      href={`/app/${workspaceSlug}/projects/${project.id}`}
+                      className="text-base font-bold text-foreground hover:text-amethyst-400"
+                    >
+                      {project.name}
+                    </Link>
+                    <Badge
+                      variant={
+                        project.priority === "urgent"
+                          ? "danger"
+                          : project.priority === "high"
+                            ? "warning"
+                            : "amethyst"
+                      }
+                      className="shrink-0 capitalize"
+                    >
+                      {project.priority}
+                    </Badge>
+                  </div>
+
+                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                    {project.description || "No description added yet."}
+                  </p>
+
+                  {project.requireManagerApproval ? (
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amethyst-400">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>Manager Approval Gate Active</span>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        {project.doneCount}/{project.taskCount} tasks completed
+                      </span>
+                      <span className="font-semibold text-foreground">{pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-amethyst-200/50 dark:bg-amethyst-950/70">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amethyst-600 to-amethyst-400"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <Button variant="glass" size="sm" asChild>
+                      <Link href={`/app/${workspaceSlug}/projects/${project.id}`}>
+                        Open Kanban Board
+                      </Link>
+                    </Button>
+                    {canDelete ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Archive ${project.name}`}
+                        onClick={() => handleDeleteProject(project)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-400" />
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </GlassCard>
+            );
+          })}
+        </div>
+      ) : (
+        <GlassCard elevated className="overflow-x-auto p-0">
+          <table className="w-full text-start text-sm">
+            <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="px-5 py-3.5 text-start">Project</th>
+                <th className="px-5 py-3.5 text-start">Status</th>
+                <th className="px-5 py-3.5 text-start">Priority</th>
+                <th className="px-5 py-3.5 text-start">Progress</th>
+                <th className="px-5 py-3.5 text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/25">
+              {filtered.map((project) => (
+                <tr key={project.id} className="hover:bg-amethyst-600/5">
+                  <td className="px-5 py-3.5 font-semibold text-foreground">
+                    <Link
+                      href={`/app/${workspaceSlug}/projects/${project.id}`}
+                      className="hover:text-amethyst-400"
+                    >
+                      {project.name}
+                    </Link>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <Badge variant="info" className="capitalize">
+                      {project.status}
+                    </Badge>
+                  </td>
+                  <td className="px-5 py-3.5 capitalize text-muted-foreground">
+                    {project.priority}
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-muted-foreground">
+                    {project.doneCount}/{project.taskCount} done
+                  </td>
+                  <td className="px-5 py-3.5 text-end">
+                    <Button variant="glass" size="sm" asChild>
+                      <Link href={`/app/${workspaceSlug}/projects/${project.id}`}>Board</Link>
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </GlassCard>
+      )}
+
+      {/* Create Project Modal */}
+      {createOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
+          onClick={() => setCreateOpen(false)}
+        >
+          <GlassCard
+            elevated
+            className="w-full max-w-lg animate-fade-up space-y-5 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-foreground">Create New Project</h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateProject} className="space-y-4">
+              <Input
+                label="Project Name"
+                placeholder="Mobile App v3 Launch"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                autoFocus
+              />
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Goals, deliverables, and timeline..."
+                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3.5 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-amethyst-400 dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  Priority
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(["low", "medium", "high", "urgent"] as const).map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setPriority(level)}
+                      className={`rounded-lg border px-2 py-2 text-xs font-semibold capitalize transition-all ${
+                        priority === level
+                          ? "border-amethyst-400 bg-amethyst-600/20 text-foreground"
+                          : "border-border/40 text-muted-foreground"
+                      }`}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-amethyst-400/35 bg-amethyst-600/10 p-3.5">
+                <span className="text-xs font-medium text-foreground">
+                  Require Manager Approval before moving tasks to Done
+                </span>
+                <input
+                  type="checkbox"
+                  checked={requireManagerApproval}
+                  onChange={(e) => setRequireManagerApproval(e.target.checked)}
+                  className="h-4 w-4 accent-amethyst-600"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  <span>Create Project</span>
+                </Button>
+              </div>
+            </form>
+          </GlassCard>
+        </div>
+      ) : null}
+    </div>
+  );
+}

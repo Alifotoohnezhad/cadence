@@ -1,0 +1,117 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth/config";
+import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { connectToDatabase } from "@/lib/db/connect";
+import { MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
+import { AnalyticsDashboard } from "@/features/analytics/components/analytics-dashboard";
+
+export const metadata: Metadata = {
+  title: "Analytics & Workload",
+  robots: { index: false, follow: false },
+};
+
+interface AnalyticsPageProps {
+  params: Promise<{ workspaceSlug: string }>;
+}
+
+export default async function AnalyticsPage({ params }: AnalyticsPageProps) {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const { workspaceSlug } = await params;
+  const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
+
+  await connectToDatabase();
+
+  const [tasks, projects, memberships] = await Promise.all([
+    TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null }).lean(),
+    ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null }).lean(),
+    MembershipModel.find({ workspaceId: access.workspaceId }).lean(),
+  ]);
+
+  const now = Date.now();
+  const statusCounts: Record<string, number> = {
+    backlog: 0,
+    todo: 0,
+    in_progress: 0,
+    pending_approval: 0,
+    done: 0,
+  };
+
+  let overdueTasks = 0;
+  const workloadMap = new Map<string, { assigned: number; completed: number; inProgress: number }>();
+  for (const m of memberships) {
+    workloadMap.set(m.userId.toString(), { assigned: 0, completed: 0, inProgress: 0 });
+  }
+
+  for (const t of tasks) {
+    statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1;
+    if (t.dueDate && t.dueDate.getTime() < now && t.status !== "done") overdueTasks++;
+    for (const id of t.assigneeIds) {
+      const k = id.toString();
+      const entry = workloadMap.get(k) ?? { assigned: 0, completed: 0, inProgress: 0 };
+      entry.assigned += 1;
+      if (t.status === "done") entry.completed += 1;
+      if (t.status === "in_progress" || t.status === "pending_approval") entry.inProgress += 1;
+      workloadMap.set(k, entry);
+    }
+  }
+
+  const users = await UserModel.find({ _id: { $in: Array.from(workloadMap.keys()) } })
+    .select("_id name")
+    .lean();
+  const userMap = new Map(users.map((u) => [u._id.toString(), u.name]));
+  const roleMap = new Map(memberships.map((m) => [m.userId.toString(), m.role]));
+
+  const trend = Array.from({ length: 7 }, (_, idx) => {
+    const date = new Date(now - (6 - idx) * 24 * 60 * 60 * 1000);
+    const dayKey = date.toISOString().slice(0, 10);
+    return {
+      day: dayKey.slice(5),
+      created: tasks.filter((t) => t.createdAt.toISOString().slice(0, 10) <= dayKey).length,
+      completed: tasks.filter(
+        (t) =>
+          t.status === "done" && (t.approvedAt ?? t.updatedAt).toISOString().slice(0, 10) <= dayKey
+      ).length,
+    };
+  });
+
+  const completedTasks = statusCounts.done ?? 0;
+
+  return (
+    <AnalyticsDashboard
+      workspaceId={access.workspaceId}
+      kpis={{
+        totalProjects: projects.length,
+        totalTasks: tasks.length,
+        completedTasks,
+        pendingApprovals: statusCounts.pending_approval ?? 0,
+        overdueTasks,
+        completionRate: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
+      }}
+      trend={trend}
+      statusDistribution={Object.entries(statusCounts).map(([status, count]) => ({
+        status,
+        count,
+      }))}
+      workload={Array.from(workloadMap.entries()).map(([uid, stats]) => ({
+        userId: uid,
+        name: userMap.get(uid) ?? "Member",
+        role: roleMap.get(uid) ?? "member",
+        ...stats,
+      }))}
+      projectBreakdown={projects.map((p) => {
+        const pTasks = tasks.filter((t) => t.projectId.toString() === p._id.toString());
+        const done = pTasks.filter((t) => t.status === "done").length;
+        return {
+          id: p._id.toString(),
+          name: p.name,
+          total: pTasks.length,
+          done,
+          completionRate: pTasks.length > 0 ? Math.round((done / pTasks.length) * 100) : 0,
+        };
+      })}
+    />
+  );
+}

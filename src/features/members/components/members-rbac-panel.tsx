@@ -1,0 +1,516 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  Copy,
+  History,
+  Loader2,
+  Mail,
+  Shield,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
+import { Input } from "@/components/ui/input";
+import { apiFetch } from "@/lib/http/api-client";
+import type { CustomRolePermissions, WorkspaceRole } from "@/types/domain";
+
+export interface MemberRowDTO {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  customPermissions: CustomRolePermissions;
+  joinedAt: string;
+}
+
+export interface PendingInviteDTO {
+  id: string;
+  email: string;
+  role: Exclude<WorkspaceRole, "owner">;
+  expiresAt: string;
+}
+
+export interface AuditLogRowDTO {
+  id: string;
+  action: string;
+  entityType: string;
+  actorName: string;
+  createdAt: string;
+}
+
+interface MembersRbacPanelProps {
+  workspaceId: string;
+  currentUserId: string;
+  canManageMembers: boolean;
+  canViewAudit: boolean;
+  initialMembers: MemberRowDTO[];
+  initialInvitations: PendingInviteDTO[];
+  initialAuditLogs: AuditLogRowDTO[];
+}
+
+export function MembersRbacPanel({
+  workspaceId,
+  currentUserId,
+  canManageMembers,
+  canViewAudit,
+  initialMembers,
+  initialInvitations,
+  initialAuditLogs,
+}: MembersRbacPanelProps) {
+  const router = useRouter();
+  const [members, setMembers] = useState<MemberRowDTO[]>(initialMembers);
+  const [invitations, setInvitations] = useState<PendingInviteDTO[]>(initialInvitations);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, "owner">>("member");
+  const [canAssignOverride, setCanAssignOverride] = useState(false);
+  const [canApproveOverride, setCanApproveOverride] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [generatedLink, setGeneratedLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function handleRoleOrOverrideUpdate(
+    member: MemberRowDTO,
+    patch: { role?: Exclude<WorkspaceRole, "owner">; customPermissions?: CustomRolePermissions }
+  ) {
+    try {
+      const res = await apiFetch<{
+        member: { role: WorkspaceRole; customPermissions: CustomRolePermissions };
+      }>(`/api/workspaces/${workspaceId}/members/${member.membershipId}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.membershipId === member.membershipId
+            ? { ...m, role: res.member.role, customPermissions: res.member.customPermissions }
+            : m
+        )
+      );
+      toast.success(`Updated permissions for ${member.name}`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update member.");
+    }
+  }
+
+  async function handleRemoveMember(member: MemberRowDTO) {
+    if (!confirm(`Remove ${member.name} from this workspace? Their access stops immediately.`)) {
+      return;
+    }
+    try {
+      await apiFetch(`/api/workspaces/${workspaceId}/members/${member.membershipId}`, {
+        method: "DELETE",
+      });
+      setMembers((prev) => prev.filter((m) => m.membershipId !== member.membershipId));
+      toast.success(`${member.name} removed from workspace.`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove member.");
+    }
+  }
+
+  async function handleSendInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setSending(true);
+    setGeneratedLink(null);
+    try {
+      const res = await apiFetch<{
+        id: string;
+        email: string;
+        role: Exclude<WorkspaceRole, "owner">;
+        expiresAt: string;
+        invitePath: string;
+      }>(`/api/workspaces/${workspaceId}/invitations`, {
+        method: "POST",
+        body: JSON.stringify({
+          email: inviteEmail.trim().toLowerCase(),
+          role: inviteRole,
+          customPermissions:
+            inviteRole === "member"
+              ? {
+                  canCreateAndAssignTasks: canAssignOverride,
+                  canApproveTasks: canApproveOverride,
+                  canCreateProjects: false,
+                }
+              : undefined,
+        }),
+      });
+
+      setInvitations((prev) => [
+        { id: res.id, email: res.email, role: res.role, expiresAt: res.expiresAt },
+        ...prev,
+      ]);
+      const fullUrl =
+        typeof window !== "undefined" ? `${window.location.origin}${res.invitePath}` : res.invitePath;
+      setGeneratedLink(fullUrl);
+      setInviteEmail("");
+      toast.success(`48-hour invite created for ${res.email}`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not send invitation.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleRevokeInvite(inv: PendingInviteDTO) {
+    try {
+      await apiFetch(`/api/workspaces/${workspaceId}/invitations/${inv.id}`, {
+        method: "DELETE",
+      });
+      setInvitations((prev) => prev.filter((i) => i.id !== inv.id));
+      toast.success(`Revoked invitation for ${inv.email}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not revoke invite.");
+    }
+  }
+
+  async function copyLink() {
+    if (!generatedLink) return;
+    await navigator.clipboard.writeText(generatedLink);
+    setCopied(true);
+    toast.success("Invite link copied!");
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="space-y-8 animate-fade-up">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Members, RBAC & Audit Log
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Control 5-tier workspace roles, grant granular custom member overrides, and audit every
+            action.
+          </p>
+        </div>
+
+        {canManageMembers ? (
+          <Button size="sm" onClick={() => setInviteOpen(true)}>
+            <UserPlus className="h-4 w-4" />
+            <span>Invite Teammate</span>
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Active Members Table */}
+      <GlassCard elevated className="overflow-x-auto p-0">
+        <div className="flex items-center justify-between border-b border-border/30 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 text-amethyst-400" />
+            <h2 className="text-base font-bold text-foreground">
+              Workspace Members ({members.length})
+            </h2>
+          </div>
+          <Badge variant="amethyst">5-Role RBAC Active</Badge>
+        </div>
+
+        <table className="w-full text-start text-sm">
+          <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="px-5 py-3 text-start">Member</th>
+              <th className="px-5 py-3 text-start">Role</th>
+              <th className="px-5 py-3 text-start">Custom Member Overrides</th>
+              {canManageMembers ? <th className="px-5 py-3 text-end">Actions</th> : null}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/25">
+            {members.map((m) => {
+              const isOwner = m.role === "owner";
+              const isSelf = m.userId === currentUserId;
+              return (
+                <tr key={m.membershipId} className="hover:bg-amethyst-600/5">
+                  <td className="px-5 py-3.5">
+                    <p className="font-semibold text-foreground">
+                      {m.name} {isSelf ? <span className="text-xs text-amethyst-400">(You)</span> : null}
+                    </p>
+                    <p className="text-xs text-muted-foreground" dir="ltr">
+                      {m.email}
+                    </p>
+                  </td>
+
+                  <td className="px-5 py-3.5">
+                    {canManageMembers && !isOwner ? (
+                      <select
+                        aria-label={`Change role for ${m.name}`}
+                        value={m.role}
+                        onChange={(e) =>
+                          handleRoleOrOverrideUpdate(m, {
+                            role: e.target.value as Exclude<WorkspaceRole, "owner">,
+                          })
+                        }
+                        className="h-9 rounded-lg border border-amethyst-400/35 bg-white/85 px-2.5 text-xs font-semibold uppercase text-foreground dark:bg-amethyst-900/75"
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="manager">Manager</option>
+                        <option value="member">Member</option>
+                        <option value="guest">Guest</option>
+                      </select>
+                    ) : (
+                      <Badge variant={isOwner ? "amethyst" : "info"} className="uppercase">
+                        {m.role}
+                      </Badge>
+                    )}
+                  </td>
+
+                  <td className="px-5 py-3.5">
+                    {m.role === "member" ? (
+                      <div className="flex flex-wrap items-center gap-3 text-xs">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            disabled={!canManageMembers}
+                            checked={Boolean(m.customPermissions.canCreateAndAssignTasks)}
+                            onChange={(e) =>
+                              handleRoleOrOverrideUpdate(m, {
+                                customPermissions: {
+                                  ...m.customPermissions,
+                                  canCreateAndAssignTasks: e.target.checked,
+                                },
+                              })
+                            }
+                            className="h-3.5 w-3.5 accent-amethyst-600"
+                          />
+                          <span className="text-muted-foreground">Assign Tasks</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            disabled={!canManageMembers}
+                            checked={Boolean(m.customPermissions.canApproveTasks)}
+                            onChange={(e) =>
+                              handleRoleOrOverrideUpdate(m, {
+                                customPermissions: {
+                                  ...m.customPermissions,
+                                  canApproveTasks: e.target.checked,
+                                },
+                              })
+                            }
+                            className="h-3.5 w-3.5 accent-amethyst-600"
+                          />
+                          <span className="text-muted-foreground">Approve Tasks</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            disabled={!canManageMembers}
+                            checked={Boolean(m.customPermissions.canCreateProjects)}
+                            onChange={(e) =>
+                              handleRoleOrOverrideUpdate(m, {
+                                customPermissions: {
+                                  ...m.customPermissions,
+                                  canCreateProjects: e.target.checked,
+                                },
+                              })
+                            }
+                            className="h-3.5 w-3.5 accent-amethyst-600"
+                          />
+                          <span className="text-muted-foreground">Create Projects</span>
+                        </label>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {isOwner || m.role === "admin"
+                          ? "Full workspace management"
+                          : m.role === "manager"
+                            ? "Assign & Approve Tasks"
+                            : "Read & Comment only"}
+                      </span>
+                    )}
+                  </td>
+
+                  {canManageMembers ? (
+                    <td className="px-5 py-3.5 text-end">
+                      {!isOwner && !isSelf ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${m.name}`}
+                          onClick={() => handleRemoveMember(m)}
+                        >
+                          <Trash2 className="h-4 w-4 text-red-400" />
+                        </Button>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </GlassCard>
+
+      {/* Pending Invitations */}
+      {canManageMembers && invitations.length > 0 ? (
+        <GlassCard elevated className="space-y-3">
+          <h2 className="text-base font-bold text-foreground">
+            Pending Invitations ({invitations.length})
+          </h2>
+          <ul className="divide-y divide-border/25">
+            {invitations.map((inv) => (
+              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-semibold text-foreground" dir="ltr">
+                    {inv.email}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Role: <span className="uppercase">{inv.role}</span> · Expires{" "}
+                    {new Date(inv.expiresAt).toLocaleString()}
+                  </p>
+                </div>
+                <Button variant="danger" size="sm" onClick={() => handleRevokeInvite(inv)}>
+                  Revoke
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </GlassCard>
+      ) : null}
+
+      {/* Immutable Audit Log */}
+      {canViewAudit ? (
+        <GlassCard elevated className="space-y-4">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-amethyst-400" />
+            <h2 className="text-base font-bold text-foreground">Workspace Audit Log</h2>
+          </div>
+
+          <ul className="divide-y divide-border/25 text-xs">
+            {initialAuditLogs.map((log) => (
+              <li key={log.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Badge variant="amethyst" className="font-mono text-[10px]">
+                    {log.action}
+                  </Badge>
+                  <span className="font-semibold text-foreground">{log.actorName}</span>
+                  <span className="text-muted-foreground">({log.entityType})</span>
+                </div>
+                <span className="text-muted-foreground">
+                  {new Date(log.createdAt).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </GlassCard>
+      ) : null}
+
+      {/* Invite Modal */}
+      {inviteOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
+          onClick={() => setInviteOpen(false)}
+        >
+          <GlassCard
+            elevated
+            className="w-full max-w-md animate-fade-up space-y-5 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-foreground">Invite Team Member</h2>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendInvite} className="space-y-4">
+              <Input
+                type="email"
+                dir="ltr"
+                label="Teammate Email"
+                placeholder="teammate@company.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                startIcon={<Mail className="h-4 w-4" />}
+                required
+                autoFocus
+              />
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  Assigned Role
+                </label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) =>
+                    setInviteRole(e.target.value as Exclude<WorkspaceRole, "owner">)
+                  }
+                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold uppercase text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                >
+                  <option value="admin">Admin</option>
+                  <option value="manager">Manager</option>
+                  <option value="member">Member</option>
+                  <option value="guest">Guest</option>
+                </select>
+              </div>
+
+              {inviteRole === "member" ? (
+                <div className="space-y-2 rounded-xl border border-amethyst-400/30 bg-amethyst-600/10 p-3 text-xs">
+                  <label className="flex cursor-pointer items-center justify-between">
+                    <span>Allow creating & assigning tasks</span>
+                    <input
+                      type="checkbox"
+                      checked={canAssignOverride}
+                      onChange={(e) => setCanAssignOverride(e.target.checked)}
+                      className="h-4 w-4 accent-amethyst-600"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between">
+                    <span>Allow approving tasks (Done gate)</span>
+                    <input
+                      type="checkbox"
+                      checked={canApproveOverride}
+                      onChange={(e) => setCanApproveOverride(e.target.checked)}
+                      className="h-4 w-4 accent-amethyst-600"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              <Button type="submit" className="w-full" disabled={sending}>
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                <span>Generate 48h Invite Link</span>
+              </Button>
+            </form>
+
+            {generatedLink ? (
+              <div className="space-y-2 rounded-xl border border-status-success/40 bg-status-success/10 p-3">
+                <p className="text-xs font-semibold text-emerald-400">
+                  Secure single-use invite link ready:
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    readOnly
+                    dir="ltr"
+                    value={generatedLink}
+                    className="h-9 flex-1 rounded-lg border border-border/40 bg-background/80 px-2.5 font-mono text-[11px] text-foreground"
+                  />
+                  <Button type="button" variant="glass" size="icon" onClick={copyLink}>
+                    {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </GlassCard>
+        </div>
+      ) : null}
+    </div>
+  );
+}

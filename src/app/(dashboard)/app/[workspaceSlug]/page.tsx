@@ -1,0 +1,319 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import {
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  FolderKanban,
+  Layers,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { auth } from "@/lib/auth/config";
+import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { connectToDatabase } from "@/lib/db/connect";
+import { MembershipModel, ProjectModel, TaskModel } from "@/models";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
+import { LazyOverviewCharts } from "@/features/analytics/components/lazy-overview-charts";
+
+export const metadata: Metadata = {
+  title: "Workspace Dashboard",
+  robots: { index: false, follow: false },
+};
+
+interface WorkspacePageProps {
+  params: Promise<{ workspaceSlug: string }>;
+}
+
+export default async function WorkspaceOverviewPage({ params }: WorkspacePageProps) {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const { workspaceSlug } = await params;
+  const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
+
+  await connectToDatabase();
+
+  const [projects, tasks, memberCount] = await Promise.all([
+    ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .lean(),
+    TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .sort({ updatedAt: -1 })
+      .lean(),
+    MembershipModel.countDocuments({ workspaceId: access.workspaceId }),
+  ]);
+
+  const pendingApprovals = tasks.filter((t) => t.status === "pending_approval");
+  const doneTasks = tasks.filter((t) => t.status === "done");
+  const now = Date.now();
+  const upcomingDeadlines = tasks
+    .filter((t) => t.dueDate && t.status !== "done")
+    .sort((a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0))
+    .slice(0, 5);
+
+  const statusCounts: Record<string, number> = {
+    backlog: 0,
+    todo: 0,
+    in_progress: 0,
+    pending_approval: 0,
+    done: 0,
+  };
+  for (const t of tasks) {
+    statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1;
+  }
+
+  const trend = Array.from({ length: 7 }, (_, idx) => {
+    const date = new Date(now - (6 - idx) * 24 * 60 * 60 * 1000);
+    const dayKey = date.toISOString().slice(0, 10);
+    return {
+      day: dayKey.slice(5),
+      created: tasks.filter((t) => t.createdAt.toISOString().slice(0, 10) <= dayKey).length,
+      completed: tasks.filter(
+        (t) =>
+          t.status === "done" && (t.approvedAt ?? t.updatedAt).toISOString().slice(0, 10) <= dayKey
+      ).length,
+    };
+  });
+
+  const base = `/app/${access.workspaceSlug}`;
+
+  const kpis = [
+    {
+      label: "Active Projects",
+      value: projects.length,
+      icon: FolderKanban,
+      accent: "text-amethyst-400 bg-amethyst-600/20",
+      href: `${base}/projects`,
+    },
+    {
+      label: "Total Tasks",
+      value: tasks.length,
+      icon: Layers,
+      accent: "text-blue-400 bg-blue-500/15",
+      href: `${base}/tasks`,
+    },
+    {
+      label: "Pending Approvals",
+      value: pendingApprovals.length,
+      icon: Clock,
+      accent: "text-amber-400 bg-amber-500/15",
+      href: `${base}/approvals`,
+    },
+    {
+      label: "Team Members",
+      value: memberCount,
+      icon: Users,
+      accent: "text-emerald-400 bg-emerald-500/15",
+      href: `${base}/members`,
+    },
+  ];
+
+  return (
+    <div className="space-y-8 animate-fade-up">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {access.workspaceName} Overview
+            </h1>
+            <Badge variant="amethyst" className="uppercase">
+              {access.role}
+            </Badge>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Track sprint momentum, review manager approvals, and manage team projects in real time.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="glass" size="sm" asChild>
+            <Link href={`${base}/approvals`}>
+              <ShieldCheck className="h-4 w-4 text-amber-400" />
+              <span>Approvals ({pendingApprovals.length})</span>
+            </Link>
+          </Button>
+          <Button size="sm" asChild>
+            <Link href={`${base}/projects`}>
+              <span>Open Projects</span>
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <Link key={kpi.label} href={kpi.href} className="block">
+              <GlassCard className="glass-interactive flex items-center gap-4">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${kpi.accent}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
+                  <p className="text-2xl font-bold text-foreground">{kpi.value}</p>
+                </div>
+              </GlassCard>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* Lazy-Loaded Recharts Velocity & Status Distribution */}
+      <LazyOverviewCharts
+        trend={trend}
+        statusDistribution={Object.entries(statusCounts).map(([status, count]) => ({
+          status,
+          count,
+        }))}
+      />
+
+      {/* Projects + Upcoming Deadlines + Approval Preview */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        {/* Active Projects */}
+        <GlassCard elevated className="space-y-4 lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-foreground">Workspace Projects</h2>
+            <Link
+              href={`${base}/projects`}
+              className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+            >
+              View all
+            </Link>
+          </div>
+
+          {projects.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border/50 p-6 text-center text-sm text-muted-foreground">
+              No projects yet. Create your first project to unlock Kanban boards.
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {projects.map((project) => (
+                <li key={project._id.toString()}>
+                  <Link
+                    href={`${base}/projects/${project._id.toString()}`}
+                    className="flex items-center justify-between rounded-xl border border-border/40 bg-white/50 px-4 py-3 transition-all hover:-translate-y-0.5 hover:border-amethyst-400/60 dark:bg-amethyst-900/50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {project.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Priority: <span className="capitalize">{project.priority}</span>
+                        {project.requireManagerApproval ? " · Approval Gate ON" : ""}
+                      </p>
+                    </div>
+                    <Badge variant="info" className="shrink-0 capitalize">
+                      {project.status}
+                    </Badge>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </GlassCard>
+
+        {/* Pending Approvals */}
+        <GlassCard elevated className="space-y-4 lg:col-span-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-amethyst-400" />
+              <h2 className="text-base font-bold text-foreground">Manager Approval Queue</h2>
+            </div>
+            <Link
+              href={`${base}/approvals`}
+              className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+            >
+              Review
+            </Link>
+          </div>
+
+          {pendingApprovals.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border/50 p-6 text-center">
+              <CheckCircle2 className="h-6 w-6 text-status-success" />
+              <p className="text-sm text-muted-foreground">
+                All caught up! {doneTasks.length} tasks approved and completed.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2.5">
+              {pendingApprovals.slice(0, 4).map((task) => (
+                <li
+                  key={task._id.toString()}
+                  className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold text-foreground">{task.title}</p>
+                    <Badge variant="warning" className="shrink-0 capitalize">
+                      {task.priority}
+                    </Badge>
+                  </div>
+                  {task.description ? (
+                    <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+                      {task.description}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </GlassCard>
+
+        {/* Upcoming Deadlines */}
+        <GlassCard elevated className="space-y-4 lg:col-span-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-amethyst-400" />
+              <h2 className="text-base font-bold text-foreground">Deadlines</h2>
+            </div>
+            <Link
+              href={`${base}/calendar`}
+              className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+            >
+              Calendar
+            </Link>
+          </div>
+
+          {upcomingDeadlines.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border/50 p-6 text-center text-xs text-muted-foreground">
+              No upcoming deadlines scheduled.
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {upcomingDeadlines.map((task) => {
+                const isOverdue = (task.dueDate?.getTime() ?? 0) < now;
+                return (
+                  <li
+                    key={task._id.toString()}
+                    className="rounded-xl border border-border/35 bg-white/45 px-3 py-2.5 dark:bg-amethyst-900/45"
+                  >
+                    <p className="truncate text-xs font-semibold text-foreground">{task.title}</p>
+                    <div className="mt-1 flex items-center justify-between text-[11px]">
+                      <span className={isOverdue ? "font-semibold text-red-400" : "text-muted-foreground"}>
+                        {task.dueDate?.toISOString().slice(0, 10)}
+                      </span>
+                      <Badge variant={isOverdue ? "danger" : "amethyst"} className="text-[10px]">
+                        {isOverdue ? "Overdue" : task.priority}
+                      </Badge>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </GlassCard>
+      </section>
+    </div>
+  );
+}
