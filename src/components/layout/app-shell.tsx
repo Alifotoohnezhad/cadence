@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  ScrollText,
   Search,
   Settings,
   ShieldCheck,
@@ -102,6 +103,9 @@ export function AppShell({
     { href: `${base}/calendar`, label: tNav("calendar"), icon: CalendarDays },
     { href: `${base}/analytics`, label: tNav("analytics"), icon: BarChart3 },
     { href: `${base}/members`, label: tNav("members"), icon: Users },
+    ...(userRole === "owner"
+      ? [{ href: `${base}/audit-logs`, label: tNav("auditLogs"), icon: ScrollText }]
+      : []),
     { href: `${base}/settings`, label: tNav("settings"), icon: Settings },
   ];
 
@@ -112,20 +116,46 @@ export function AppShell({
 
   const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex h-full flex-col">
-      {/* Brand + Collapse */}
-      <div className="flex h-16 items-center justify-between border-b border-border/25 px-4">
-        <Link href={base} className="group flex items-center gap-2 overflow-hidden">
+      {/* Brand + Collapse (Zero overlap in collapsed Icon Rail mode!) */}
+      <div
+        className={cn(
+          "flex h-16 items-center border-b border-border/25",
+          collapsed ? "justify-center px-2" : "justify-between px-4"
+        )}
+      >
+        <Link
+          href={base}
+          className="group inline-flex items-center justify-center overflow-hidden"
+          title={workspaceName}
+        >
           <CadenceLogo size={32} showWordmark={!collapsed} />
         </Link>
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed((v) => !v)}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-amethyst-600/15 hover:text-foreground lg:inline-flex"
-        >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
+        {!collapsed ? (
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(true)}
+            aria-label="Collapse sidebar"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-amethyst-600/15 hover:text-foreground lg:inline-flex"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
+
+      {/* Dedicated Centered Expand Control when collapsed */}
+      {collapsed ? (
+        <div className="hidden justify-center border-b border-border/20 py-2.5 lg:flex">
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(false)}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amethyst-400/25 bg-amethyst-600/10 text-amethyst-400 transition-colors hover:border-amethyst-400/60 hover:bg-amethyst-600/20"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
       {/* Workspace Switcher */}
       {!collapsed ? (
@@ -197,10 +227,10 @@ export function AppShell({
               onClick={() => setMobileOpen(false)}
               title={collapsed ? item.label : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                collapsed && "justify-center px-2",
+                "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                collapsed && "mx-auto h-10 w-10 justify-center p-0",
                 active
-                  ? "border border-amethyst-400/40 bg-amethyst-600/20 text-foreground shadow-sm"
+                  ? "border border-amethyst-400/45 bg-amethyst-600/20 text-foreground shadow-sm"
                   : "text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
               )}
             >

@@ -15,7 +15,7 @@ import {
 import { auth } from "@/lib/auth/config";
 import { requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { MembershipModel, ProjectModel, TaskModel } from "@/models";
+import { ActivityLogModel, MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -47,7 +47,7 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
 
   await connectToDatabase();
 
-  const [projects, tasks, memberCount] = await Promise.all([
+  const [projects, tasks, memberCount, recentLogs] = await Promise.all([
     ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null })
       .sort({ createdAt: -1 })
       .limit(6)
@@ -56,7 +56,20 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
       .sort({ updatedAt: -1 })
       .lean(),
     MembershipModel.countDocuments({ workspaceId: access.workspaceId }),
+    ActivityLogModel.find({ workspaceId: access.workspaceId })
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .lean(),
   ]);
+
+  const actorIds = Array.from(new Set(recentLogs.map((l) => l.actorId.toString())));
+  const actors =
+    actorIds.length > 0
+      ? await UserModel.find({ _id: { $in: actorIds } })
+          .select("_id name")
+          .lean()
+      : [];
+  const actorMap = new Map(actors.map((a) => [a._id.toString(), a.name]));
 
   const pendingApprovals = tasks.filter((t) => t.status === "pending_approval");
   const doneTasks = tasks.filter((t) => t.status === "done");
@@ -128,9 +141,9 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {access.workspaceName} · {tDash("overviewSuffix")}
+              {tDash("greeting", { name: session.user.name ?? access.workspaceName })}
             </h1>
             <Badge variant="amethyst">{tRoles(access.role)}</Badge>
           </div>
@@ -319,6 +332,45 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
           )}
         </GlassCard>
       </section>
+
+      {/* Recent Workspace Activity Feed (Figma Dashboard Overview) */}
+      <GlassCard elevated className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-foreground">{tDash("recentActivity")}</h2>
+          {access.role === "owner" ? (
+            <Link
+              href={`${base}/audit-logs`}
+              className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+            >
+              {tCommon("viewAll")}
+            </Link>
+          ) : null}
+        </div>
+        {recentLogs.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{tDash("noActivity")}</p>
+        ) : (
+          <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {recentLogs.map((log) => (
+              <li
+                key={log._id.toString()}
+                className="flex flex-col justify-between gap-1.5 rounded-xl border border-border/30 bg-white/40 p-3 text-xs dark:bg-amethyst-900/45"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-foreground">
+                    {actorMap.get(log.actorId.toString()) ?? "Member"}
+                  </span>
+                  <Badge variant="amethyst" className="shrink-0 font-mono text-[10px]">
+                    {log.action}
+                  </Badge>
+                </div>
+                <span className="text-[11px] text-muted-foreground" dir="ltr">
+                  {log.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GlassCard>
     </div>
   );
 }

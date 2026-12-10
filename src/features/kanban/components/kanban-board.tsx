@@ -253,6 +253,7 @@ export function KanbanBoard({
   const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialOpenTaskId);
+  const [mobileColumn, setMobileColumn] = useState<TaskStatus>("todo");
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
 
@@ -430,9 +431,32 @@ export function KanbanBoard({
         </div>
       </div>
 
+      {/* Mobile Responsive Column Tabs (Figma 03 · Responsive Mobile Kanban) */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 sm:hidden">
+        {COLUMNS.map((col) => {
+          const count = filteredTasks.filter((tItem) => tItem.status === col.status).length;
+          return (
+            <button
+              key={col.status}
+              type="button"
+              onClick={() => setMobileColumn(col.status)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                mobileColumn === col.status
+                  ? "border-amethyst-400 bg-amethyst-600/25 text-foreground"
+                  : "border-border/35 bg-white/40 text-muted-foreground dark:bg-amethyst-900/40"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${col.dotClass}`} />
+              <span>{tStatus(col.status)}</span>
+              <span className="opacity-75">({count})</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Horizontal Scrollable Drag & Drop Board */}
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <div className="flex gap-4 overflow-x-auto pb-4">
+        <div className="hidden gap-4 overflow-x-auto pb-4 sm:flex">
           {COLUMNS.map((col) => (
             <KanbanColumn
               key={col.status}
@@ -448,6 +472,27 @@ export function KanbanBoard({
               onSelectTask={setSelectedTaskId}
             />
           ))}
+        </div>
+
+        {/* Mobile Active Column Cards */}
+        <div className="space-y-3 sm:hidden">
+          {filteredTasks.filter((tItem) => tItem.status === mobileColumn).length === 0 ? (
+            <GlassCard className="py-10 text-center text-xs text-muted-foreground">
+              {t("dropHere")}
+            </GlassCard>
+          ) : (
+            filteredTasks
+              .filter((tItem) => tItem.status === mobileColumn)
+              .map((task) => (
+                <KanbanCard
+                  key={task.id}
+                  task={task}
+                  canWork={canWork}
+                  priorityLabel={tPriority(task.priority)}
+                  onSelect={setSelectedTaskId}
+                />
+              ))
+          )}
         </div>
 
         <DragOverlay>

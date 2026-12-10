@@ -189,11 +189,11 @@ export function TaskDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-amethyst-950/65 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-end bg-amethyst-950/65 backdrop-blur-sm sm:items-stretch"
       onClick={onClose}
     >
       <div
-        className="glass-elevated flex h-full w-full max-w-xl flex-col rounded-none border-s border-amethyst-400/40 sm:rounded-s-2xl"
+        className="glass-elevated flex h-[88vh] w-full max-w-xl flex-col rounded-t-2xl border-t border-amethyst-400/40 sm:h-full sm:rounded-none sm:rounded-s-2xl sm:border-s sm:border-t-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}

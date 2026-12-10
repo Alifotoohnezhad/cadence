@@ -80,6 +80,7 @@ export function MembersRbacPanel({
   const [canApproveOverride, setCanApproveOverride] = useState(false);
   const [sending, setSending] = useState(false);
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
+  const [inviteDeliveryNote, setInviteDeliveryNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function handleRoleOrOverrideUpdate(
@@ -128,6 +129,7 @@ export function MembersRbacPanel({
     e.preventDefault();
     setSending(true);
     setGeneratedLink(null);
+    setInviteDeliveryNote(null);
     try {
       const res = await apiFetch<{
         id: string;
@@ -135,6 +137,7 @@ export function MembersRbacPanel({
         role: Exclude<WorkspaceRole, "owner">;
         expiresAt: string;
         invitePath: string;
+        emailSent?: boolean;
       }>(`/api/workspaces/${workspaceId}/invitations`, {
         method: "POST",
         body: JSON.stringify({
@@ -158,8 +161,17 @@ export function MembersRbacPanel({
       const fullUrl =
         typeof window !== "undefined" ? `${window.location.origin}${res.invitePath}` : res.invitePath;
       setGeneratedLink(fullUrl);
+      setInviteDeliveryNote(
+        res.emailSent
+          ? t("emailSentNotice", { email: res.email })
+          : t("emailManualNotice")
+      );
       setInviteEmail("");
-      toast.success(`48-hour invite created for ${res.email}`);
+      toast.success(
+        res.emailSent
+          ? t("emailSentNotice", { email: res.email })
+          : `48-hour invite link generated for ${res.email}`
+      );
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not send invitation.");
@@ -494,7 +506,9 @@ export function MembersRbacPanel({
 
             {generatedLink ? (
               <div className="space-y-2 rounded-xl border border-status-success/40 bg-status-success/10 p-3">
-                <p className="text-xs font-semibold text-emerald-400">{t("inviteReady")}</p>
+                <p className="text-xs font-semibold text-emerald-400">
+                  {inviteDeliveryNote ?? t("inviteReady")}
+                </p>
                 <div className="flex items-center gap-2">
                   <input
                     readOnly

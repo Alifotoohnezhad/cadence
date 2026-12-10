@@ -18,6 +18,7 @@ const SEGMENT_KEYS: Record<string, string> = {
   calendar: "calendar",
   analytics: "analytics",
   members: "members",
+  "audit-logs": "auditLogs",
   settings: "settings",
 };
 

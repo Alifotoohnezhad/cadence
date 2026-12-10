@@ -6,10 +6,9 @@ import { useTranslations } from "next-intl";
 import {
   Building2,
   KeyRound,
-  Laptop,
   Loader2,
+  LogOut,
   Palette,
-  ShieldCheck,
   Trash2,
   User,
 } from "lucide-react";
@@ -21,15 +20,6 @@ import { Input } from "@/components/ui/input";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { apiFetch } from "@/lib/http/api-client";
-
-interface ActiveSessionDTO {
-  sessionId: string;
-  userAgent: string;
-  ipAddress: string;
-  createdAt: string;
-  lastUsedAt: string;
-  expiresAt: string;
-}
 
 interface SettingsSuiteProps {
   workspaceId: string;
@@ -62,8 +52,7 @@ export function SettingsSuite({
   const router = useRouter();
   const t = useTranslations("settings");
   const tRoles = useTranslations("roles");
-  const tMembers = useTranslations("members");
-  const [tab, setTab] = useState<"profile" | "appearance" | "workspace" | "security">("profile");
+  const [tab, setTab] = useState<"profile" | "appearance" | "workspace" | "password">("profile");
 
   // Profile
   const [profileName, setProfileName] = useState(initialUserName);
@@ -77,32 +66,16 @@ export function SettingsSuite({
   const [wsDefaultRole, setWsDefaultRole] = useState(initialInviteRole);
   const [savingWs, setSavingWs] = useState(false);
 
-  // Security & Sessions
+  // Change Password
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
-  const [sessions, setSessions] = useState<ActiveSessionDTO[]>([]);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [signingOutOthers, setSigningOutOthers] = useState(false);
 
   useEffect(() => {
     const current = document.documentElement.getAttribute("data-palette");
     if (current) setActivePalette(current);
   }, []);
-
-  useEffect(() => {
-    if (tab !== "security") return;
-    setLoadingSessions(true);
-    apiFetch<{ currentSessionId: string | null; sessions: ActiveSessionDTO[] }>(
-      "/api/auth/sessions"
-    )
-      .then((res) => {
-        setCurrentSessionId(res.currentSessionId);
-        setSessions(res.sessions);
-      })
-      .catch(() => null)
-      .finally(() => setLoadingSessions(false));
-  }, [tab]);
 
   function applyPalette(paletteId: string) {
     setActivePalette(paletteId);
@@ -162,15 +135,13 @@ export function SettingsSuite({
     e.preventDefault();
     setSavingPassword(true);
     try {
-      const res = await apiFetch<{ revokedOtherSessions: number }>("/api/users/me", {
+      await apiFetch<{ revokedOtherSessions: number }>("/api/users/me", {
         method: "PUT",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       setCurrentPassword("");
       setNewPassword("");
-      toast.success(
-        `Password updated! Revoked ${res.revokedOtherSessions} other active session(s).`
-      );
+      toast.success("Password updated successfully!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update password.");
     } finally {
@@ -178,21 +149,18 @@ export function SettingsSuite({
     }
   }
 
-  async function revokeSession(sessionId?: string) {
+  async function signOutOtherDevices() {
+    setSigningOutOthers(true);
     try {
       await apiFetch("/api/auth/sessions", {
         method: "DELETE",
-        body: JSON.stringify(sessionId ? { sessionId } : { revokeOthers: true }),
+        body: JSON.stringify({ revokeOthers: true }),
       });
-      if (sessionId) {
-        setSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
-        toast.success("Session revoked.");
-      } else {
-        setSessions((prev) => prev.filter((s) => s.sessionId === currentSessionId));
-        toast.success("All other device sessions signed out.");
-      }
+      toast.success("Signed out from all other devices.");
     } catch {
-      toast.error("Failed to revoke session.");
+      toast.error("Could not sign out other devices.");
+    } finally {
+      setSigningOutOthers(false);
     }
   }
 
@@ -200,7 +168,7 @@ export function SettingsSuite({
     { id: "profile" as const, label: t("tabProfile"), icon: User },
     { id: "appearance" as const, label: t("tabAppearance"), icon: Palette },
     { id: "workspace" as const, label: t("tabWorkspace"), icon: Building2 },
-    { id: "security" as const, label: t("tabSecurity"), icon: ShieldCheck },
+    { id: "password" as const, label: t("tabPassword"), icon: KeyRound },
   ];
 
   return (
@@ -353,34 +321,16 @@ export function SettingsSuite({
         </div>
       ) : null}
 
-      {/* Security & HttpOnly Sessions Tab */}
-      {tab === "security" ? (
-        <div className="max-w-3xl space-y-6">
-          <GlassCard elevated className="space-y-3 border-amethyst-400/40">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-base font-bold text-foreground">{t("tokenArchTitle")}</h2>
-            </div>
-            <div className="grid gap-3 text-xs sm:grid-cols-3">
-              <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">{t("accessTokenTitle")}</p>
-                <p className="mt-0.5 text-muted-foreground">{t("accessTokenDesc")}</p>
+      {/* Change Password Tab — Clean, user-friendly, zero internal token jargon */}
+      {tab === "password" ? (
+        <div className="max-w-2xl space-y-6">
+          <GlassCard elevated className="space-y-5">
+            <div>
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-amethyst-400" />
+                <h2 className="text-base font-bold text-foreground">{t("changePasswordTitle")}</h2>
               </div>
-              <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">{t("refreshTokenTitle")}</p>
-                <p className="mt-0.5 text-muted-foreground">{t("refreshTokenDesc")}</p>
-              </div>
-              <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">{t("reuseTitle")}</p>
-                <p className="mt-0.5 text-muted-foreground">{t("reuseDesc")}</p>
-              </div>
-            </div>
-          </GlassCard>
-
-          <GlassCard elevated className="space-y-4">
-            <div className="flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-amethyst-400" />
-              <h2 className="text-base font-bold text-foreground">{t("changePasswordTitle")}</h2>
+              <p className="mt-1 text-xs text-muted-foreground">{t("passwordSub")}</p>
             </div>
             <form onSubmit={updatePassword} className="grid gap-4 sm:grid-cols-2">
               <Input
@@ -406,55 +356,25 @@ export function SettingsSuite({
             </form>
           </GlassCard>
 
-          <GlassCard elevated className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Laptop className="h-4 w-4 text-amethyst-400" />
-                <h2 className="text-base font-bold text-foreground">{t("activeSessionsTitle")}</h2>
-              </div>
-              {sessions.length > 1 ? (
-                <Button variant="danger" size="sm" onClick={() => revokeSession()}>
-                  {t("signOutOthers")}
-                </Button>
-              ) : null}
+          <GlassCard className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">{t("otherDevicesTitle")}</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("otherDevicesDesc")}</p>
             </div>
-
-            {loadingSessions ? (
-              <div className="flex justify-center py-6">
-                <Loader2 className="h-5 w-5 animate-spin text-amethyst-400" />
-              </div>
-            ) : sessions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{t("noSessions")}</p>
-            ) : (
-              <ul className="divide-y divide-border/25 text-xs">
-                {sessions.map((s) => {
-                  const isCurrent = s.sessionId === currentSessionId;
-                  return (
-                    <li key={s.sessionId} className="flex items-center justify-between gap-3 py-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate font-semibold text-foreground">{s.userAgent}</p>
-                          {isCurrent ? <Badge variant="success">{t("currentBadge")}</Badge> : null}
-                        </div>
-                        <p className="mt-0.5 text-muted-foreground" dir="ltr">
-                          IP: {s.ipAddress} · {tMembers("expires")}{" "}
-                          {new Date(s.expiresAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      {!isCurrent ? (
-                        <Button
-                          variant="glass"
-                          size="sm"
-                          onClick={() => revokeSession(s.sessionId)}
-                        >
-                          {tMembers("revoke")}
-                        </Button>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <Button
+              type="button"
+              variant="glass"
+              size="sm"
+              disabled={signingOutOthers}
+              onClick={signOutOtherDevices}
+            >
+              {signingOutOthers ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4 text-amethyst-400" />
+              )}
+              <span>{t("signOutOthers")}</span>
+            </Button>
           </GlassCard>
         </div>
       ) : null}

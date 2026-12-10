@@ -314,6 +314,9 @@ export default async function HomePage() {
               <span className="text-xs text-muted-foreground">{t("footerCopy")}</span>
             </div>
             <div className="flex items-center gap-5 text-xs font-medium text-muted-foreground">
+              <Link href="/architecture" className="transition-colors hover:text-foreground">
+                {tNav("architecture")}
+              </Link>
               <Link href="/login" className="transition-colors hover:text-foreground">
                 {tNav("signIn")}
               </Link>

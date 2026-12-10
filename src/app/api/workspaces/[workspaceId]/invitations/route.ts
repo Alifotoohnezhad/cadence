@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { sendWorkspaceInvitationEmail } from "@/lib/email/email.service";
+import { clientEnv } from "@/lib/env";
 import { assertPermission } from "@/lib/permissions/rbac";
 import { ActivityLogModel, InvitationModel } from "@/models";
 import { inviteMemberSchema } from "@/features/workspaces/validations/workspace.schema";
@@ -42,13 +44,28 @@ export async function POST(
       metadata: { email: parsed.email, role: parsed.role },
     });
 
+    const invitePath = `/invite/${rawToken}`;
+    const origin =
+      request.headers.get("origin") || clientEnv.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+    const inviteUrl = `${origin}${invitePath}`;
+
+    const emailDelivery = await sendWorkspaceInvitationEmail({
+      to: invitation.email,
+      inviterName: user.name,
+      workspaceName: access.workspaceName,
+      role: invitation.role,
+      inviteUrl,
+    });
+
     return apiSuccess(
       {
         id: invitation._id.toString(),
         email: invitation.email,
         role: invitation.role,
         expiresAt: invitation.expiresAt.toISOString(),
-        invitePath: `/invite/${rawToken}`,
+        invitePath,
+        emailSent: emailDelivery.sent,
+        emailReason: emailDelivery.reason ?? null,
       },
       201
     );

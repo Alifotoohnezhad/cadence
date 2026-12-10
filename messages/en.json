@@ -60,7 +60,9 @@
     "inbox": "Inbox",
     "calendar": "Calendar",
     "members": "Members & Roles",
+    "auditLogs": "Audit Logs",
     "settings": "Settings",
+    "architecture": "Architecture",
     "board": "Board"
   },
   "command": {
@@ -161,6 +163,9 @@
   },
   "dashboard": {
     "overviewSuffix": "Overview",
+    "greeting": "Welcome back, {name}",
+    "recentActivity": "Recent Activity",
+    "noActivity": "No workspace activity recorded yet.",
     "subtitle": "Track sprint momentum, review manager approvals, and manage team projects in real time.",
     "approvalsBtn": "Approvals ({count})",
     "openProjects": "Open Projects",
@@ -324,7 +329,25 @@
     "allowAssign": "Allow creating & assigning tasks",
     "allowApprove": "Allow approving tasks (Done gate)",
     "generateLinkBtn": "Generate 48h Invite Link",
-    "inviteReady": "Secure single-use invite link ready:"
+    "inviteReady": "Secure single-use invite link ready:",
+    "emailSentNotice": "Invitation email was delivered automatically to {email}.",
+    "emailManualNotice": "Invite link created! Share the link below (to send real emails automatically, add RESEND_API_KEY in .env.local)."
+  },
+  "audit": {
+    "title": "Workspace Audit Logs",
+    "ownerOnlyBadge": "Owner Only",
+    "subtitle": "Complete, immutable activity trail of every Owner, Admin, Manager, Member, and Guest action across this workspace.",
+    "exportCsv": "Export Audit CSV",
+    "searchPlaceholder": "Search by teammate name, email, or action...",
+    "allRoles": "All Roles",
+    "allEntities": "All Entities",
+    "colActor": "User & Role",
+    "colAction": "Action",
+    "colEntity": "Resource",
+    "colTime": "Timestamp",
+    "empty": "No audit logs match the selected filters.",
+    "ownerRequiredTitle": "Owner Access Required",
+    "ownerRequiredDesc": "Full employee and admin audit logs are restricted exclusively to the Workspace Owner."
   },
   "settings": {
     "title": "Settings",
@@ -332,7 +355,11 @@
     "tabProfile": "Account & Profile",
     "tabAppearance": "Appearance & Palettes",
     "tabWorkspace": "Workspace",
-    "tabSecurity": "Security & Sessions",
+    "tabPassword": "Change Password",
+    "tabSecurity": "Change Password",
+    "passwordSub": "Update your password to keep your account protected.",
+    "otherDevicesTitle": "Sign Out Other Devices",
+    "otherDevicesDesc": "Log out from all other browsers and devices where your account is currently active.",
     "fullNameLabel": "Full Name",
     "emailLabel": "Email Address",
     "saveProfile": "Save Profile",
