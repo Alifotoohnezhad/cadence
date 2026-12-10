@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   Check,
   Copy,
@@ -66,6 +67,9 @@ export function MembersRbacPanel({
   initialAuditLogs,
 }: MembersRbacPanelProps) {
   const router = useRouter();
+  const t = useTranslations("members");
+  const tRoles = useTranslations("roles");
+  const tCommon = useTranslations("common");
   const [members, setMembers] = useState<MemberRowDTO[]>(initialMembers);
   const [invitations, setInvitations] = useState<PendingInviteDTO[]>(initialInvitations);
 
@@ -189,18 +193,15 @@ export function MembersRbacPanel({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Members, RBAC & Audit Log
+            {t("title")}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Control 5-tier workspace roles, grant granular custom member overrides, and audit every
-            action.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         {canManageMembers ? (
           <Button size="sm" onClick={() => setInviteOpen(true)}>
             <UserPlus className="h-4 w-4" />
-            <span>Invite Teammate</span>
+            <span>{t("inviteBtn")}</span>
           </Button>
         ) : null}
       </div>
@@ -211,19 +212,19 @@ export function MembersRbacPanel({
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-amethyst-400" />
             <h2 className="text-base font-bold text-foreground">
-              Workspace Members ({members.length})
+              {t("membersCount", { count: members.length })}
             </h2>
           </div>
-          <Badge variant="amethyst">5-Role RBAC Active</Badge>
+          <Badge variant="amethyst">{t("rbacBadge")}</Badge>
         </div>
 
         <table className="w-full text-start text-sm">
           <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-5 py-3 text-start">Member</th>
-              <th className="px-5 py-3 text-start">Role</th>
-              <th className="px-5 py-3 text-start">Custom Member Overrides</th>
-              {canManageMembers ? <th className="px-5 py-3 text-end">Actions</th> : null}
+              <th className="px-5 py-3 text-start">{t("colMember")}</th>
+              <th className="px-5 py-3 text-start">{t("colRole")}</th>
+              <th className="px-5 py-3 text-start">{t("colOverrides")}</th>
+              {canManageMembers ? <th className="px-5 py-3 text-end">{t("colActions")}</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-border/25">
@@ -234,7 +235,10 @@ export function MembersRbacPanel({
                 <tr key={m.membershipId} className="hover:bg-amethyst-600/5">
                   <td className="px-5 py-3.5">
                     <p className="font-semibold text-foreground">
-                      {m.name} {isSelf ? <span className="text-xs text-amethyst-400">(You)</span> : null}
+                      {m.name}{" "}
+                      {isSelf ? (
+                        <span className="text-xs text-amethyst-400">({tCommon("you")})</span>
+                      ) : null}
                     </p>
                     <p className="text-xs text-muted-foreground" dir="ltr">
                       {m.email}
@@ -244,24 +248,22 @@ export function MembersRbacPanel({
                   <td className="px-5 py-3.5">
                     {canManageMembers && !isOwner ? (
                       <select
-                        aria-label={`Change role for ${m.name}`}
+                        aria-label={m.name}
                         value={m.role}
                         onChange={(e) =>
                           handleRoleOrOverrideUpdate(m, {
                             role: e.target.value as Exclude<WorkspaceRole, "owner">,
                           })
                         }
-                        className="h-9 rounded-lg border border-amethyst-400/35 bg-white/85 px-2.5 text-xs font-semibold uppercase text-foreground dark:bg-amethyst-900/75"
+                        className="h-9 rounded-lg border border-amethyst-400/35 bg-white/85 px-2.5 text-xs font-semibold text-foreground dark:bg-amethyst-900/75"
                       >
-                        <option value="admin">Admin</option>
-                        <option value="manager">Manager</option>
-                        <option value="member">Member</option>
-                        <option value="guest">Guest</option>
+                        <option value="admin">{tRoles("admin")}</option>
+                        <option value="manager">{tRoles("manager")}</option>
+                        <option value="member">{tRoles("member")}</option>
+                        <option value="guest">{tRoles("guest")}</option>
                       </select>
                     ) : (
-                      <Badge variant={isOwner ? "amethyst" : "info"} className="uppercase">
-                        {m.role}
-                      </Badge>
+                      <Badge variant={isOwner ? "amethyst" : "info"}>{tRoles(m.role)}</Badge>
                     )}
                   </td>
 
@@ -283,7 +285,7 @@ export function MembersRbacPanel({
                             }
                             className="h-3.5 w-3.5 accent-amethyst-600"
                           />
-                          <span className="text-muted-foreground">Assign Tasks</span>
+                          <span className="text-muted-foreground">{t("overrideAssign")}</span>
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
@@ -300,7 +302,7 @@ export function MembersRbacPanel({
                             }
                             className="h-3.5 w-3.5 accent-amethyst-600"
                           />
-                          <span className="text-muted-foreground">Approve Tasks</span>
+                          <span className="text-muted-foreground">{t("overrideApprove")}</span>
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
@@ -317,16 +319,16 @@ export function MembersRbacPanel({
                             }
                             className="h-3.5 w-3.5 accent-amethyst-600"
                           />
-                          <span className="text-muted-foreground">Create Projects</span>
+                          <span className="text-muted-foreground">{t("overrideProjects")}</span>
                         </label>
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">
                         {isOwner || m.role === "admin"
-                          ? "Full workspace management"
+                          ? t("descFullMgmt")
                           : m.role === "manager"
-                            ? "Assign & Approve Tasks"
-                            : "Read & Comment only"}
+                            ? t("descManager")
+                            : t("descGuest")}
                       </span>
                     )}
                   </td>
@@ -357,7 +359,7 @@ export function MembersRbacPanel({
       {canManageMembers && invitations.length > 0 ? (
         <GlassCard elevated className="space-y-3">
           <h2 className="text-base font-bold text-foreground">
-            Pending Invitations ({invitations.length})
+            {t("pendingInvites", { count: invitations.length })}
           </h2>
           <ul className="divide-y divide-border/25">
             {invitations.map((inv) => (
@@ -367,12 +369,12 @@ export function MembersRbacPanel({
                     {inv.email}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Role: <span className="uppercase">{inv.role}</span> · Expires{" "}
+                    {t("colRole")}: {tRoles(inv.role)} · {t("expires")}{" "}
                     {new Date(inv.expiresAt).toLocaleString()}
                   </p>
                 </div>
                 <Button variant="danger" size="sm" onClick={() => handleRevokeInvite(inv)}>
-                  Revoke
+                  {t("revoke")}
                 </Button>
               </li>
             ))}
@@ -385,7 +387,7 @@ export function MembersRbacPanel({
         <GlassCard elevated className="space-y-4">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-amethyst-400" />
-            <h2 className="text-base font-bold text-foreground">Workspace Audit Log</h2>
+            <h2 className="text-base font-bold text-foreground">{t("auditLogTitle")}</h2>
           </div>
 
           <ul className="divide-y divide-border/25 text-xs">
@@ -419,11 +421,11 @@ export function MembersRbacPanel({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">Invite Team Member</h2>
+              <h2 className="text-lg font-bold text-foreground">{t("inviteModalTitle")}</h2>
               <button
                 type="button"
                 onClick={() => setInviteOpen(false)}
-                aria-label="Close modal"
+                aria-label={tCommon("cancel")}
                 className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -434,7 +436,7 @@ export function MembersRbacPanel({
               <Input
                 type="email"
                 dir="ltr"
-                label="Teammate Email"
+                label={t("inviteEmailLabel")}
                 placeholder="teammate@company.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
@@ -445,26 +447,26 @@ export function MembersRbacPanel({
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-muted-foreground">
-                  Assigned Role
+                  {t("assignedRoleLabel")}
                 </label>
                 <select
                   value={inviteRole}
                   onChange={(e) =>
                     setInviteRole(e.target.value as Exclude<WorkspaceRole, "owner">)
                   }
-                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold uppercase text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                 >
-                  <option value="admin">Admin</option>
-                  <option value="manager">Manager</option>
-                  <option value="member">Member</option>
-                  <option value="guest">Guest</option>
+                  <option value="admin">{tRoles("admin")}</option>
+                  <option value="manager">{tRoles("manager")}</option>
+                  <option value="member">{tRoles("member")}</option>
+                  <option value="guest">{tRoles("guest")}</option>
                 </select>
               </div>
 
               {inviteRole === "member" ? (
                 <div className="space-y-2 rounded-xl border border-amethyst-400/30 bg-amethyst-600/10 p-3 text-xs">
                   <label className="flex cursor-pointer items-center justify-between">
-                    <span>Allow creating & assigning tasks</span>
+                    <span>{t("allowAssign")}</span>
                     <input
                       type="checkbox"
                       checked={canAssignOverride}
@@ -473,7 +475,7 @@ export function MembersRbacPanel({
                     />
                   </label>
                   <label className="flex cursor-pointer items-center justify-between">
-                    <span>Allow approving tasks (Done gate)</span>
+                    <span>{t("allowApprove")}</span>
                     <input
                       type="checkbox"
                       checked={canApproveOverride}
@@ -486,15 +488,13 @@ export function MembersRbacPanel({
 
               <Button type="submit" className="w-full" disabled={sending}>
                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                <span>Generate 48h Invite Link</span>
+                <span>{t("generateLinkBtn")}</span>
               </Button>
             </form>
 
             {generatedLink ? (
               <div className="space-y-2 rounded-xl border border-status-success/40 bg-status-success/10 p-3">
-                <p className="text-xs font-semibold text-emerald-400">
-                  Secure single-use invite link ready:
-                </p>
+                <p className="text-xs font-semibold text-emerald-400">{t("inviteReady")}</p>
                 <div className="flex items-center gap-2">
                   <input
                     readOnly

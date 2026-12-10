@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -44,6 +45,10 @@ export function TaskDetailDrawer({
   onClose,
   onTaskUpdated,
 }: TaskDetailDrawerProps) {
+  const t = useTranslations("kanban");
+  const tCommon = useTranslations("common");
+  const tStatus = useTranslations("statuses");
+  const tPriority = useTranslations("priorities");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [task, setTask] = useState<TaskItemDTO | null>(null);
@@ -198,7 +203,7 @@ export function TaskDetailDrawer({
             {task?.requireManagerApproval ? (
               <Badge variant="warning" className="text-[10px]">
                 <ShieldCheck className="h-3 w-3" />
-                Approval Gate
+                {t("drawerApprovalGate")}
               </Badge>
             ) : null}
           </div>
@@ -232,7 +237,7 @@ export function TaskDetailDrawer({
               <div className="rounded-xl border border-amber-400/45 bg-amber-500/15 p-3.5 text-xs">
                 <div className="flex items-center gap-1.5 font-bold text-amber-300">
                   <AlertTriangle className="h-4 w-4" />
-                  <span>Manager Requested Changes</span>
+                  <span>{t("changesBanner")}</span>
                 </div>
                 <p className="mt-1 text-foreground">{task.changeRequestReason}</p>
               </div>
@@ -243,7 +248,7 @@ export function TaskDetailDrawer({
               <div className="space-y-3 rounded-xl border border-amethyst-400/50 bg-amethyst-600/15 p-4">
                 <div className="flex items-center gap-2 text-xs font-bold text-amethyst-200">
                   <ShieldCheck className="h-4 w-4" />
-                  <span>Awaiting Your Manager Sign-Off</span>
+                  <span>{t("awaitingSignOff")}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -253,7 +258,7 @@ export function TaskDetailDrawer({
                     onClick={() => handleApprovalDecision("approve")}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Approve → Done</span>
+                    <span>{t("approveBtn")}</span>
                   </Button>
                   <Button
                     type="button"
@@ -262,7 +267,7 @@ export function TaskDetailDrawer({
                     disabled={saving}
                     onClick={() => setShowRejectBox((v) => !v)}
                   >
-                    Request Changes
+                    {t("requestChangesBtn")}
                   </Button>
                 </div>
                 {showRejectBox ? (
@@ -271,7 +276,7 @@ export function TaskDetailDrawer({
                       rows={2}
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="Explain what needs to be adjusted before approval..."
+                      placeholder={t("rejectPlaceholder")}
                       className="w-full rounded-lg border border-border/50 bg-background/80 p-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-amethyst-400"
                     />
                     <Button
@@ -281,7 +286,7 @@ export function TaskDetailDrawer({
                       disabled={saving || rejectReason.trim().length < 3}
                       onClick={() => handleApprovalDecision("request_changes")}
                     >
-                      Send Back to In Progress
+                      {t("sendBackBtn")}
                     </Button>
                   </div>
                 ) : null}
@@ -291,7 +296,7 @@ export function TaskDetailDrawer({
             {/* Core Fields */}
             <div className="space-y-4">
               <Input
-                label="Task Title"
+                label={t("titleLabel")}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={!canWork}
@@ -299,7 +304,9 @@ export function TaskDetailDrawer({
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">Status</label>
+                  <label className="block text-xs font-semibold text-muted-foreground">
+                    {t("statusLabel")}
+                  </label>
                   <select
                     value={status}
                     disabled={!canWork}
@@ -312,7 +319,7 @@ export function TaskDetailDrawer({
                         value={s}
                         disabled={s === "done" && task.requireManagerApproval && !canApprove}
                       >
-                        {s.replace("_", " ")}
+                        {tStatus(s)}
                       </option>
                     ))}
                   </select>
@@ -320,17 +327,17 @@ export function TaskDetailDrawer({
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
-                    Priority
+                    {t("priorityLabel")}
                   </label>
                   <select
                     value={priority}
                     disabled={!canWork}
                     onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs font-semibold capitalize text-foreground outline-none dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                   >
                     {TASK_PRIORITIES.map((p) => (
                       <option key={p} value={p}>
-                        {p}
+                        {tPriority(p)}
                       </option>
                     ))}
                   </select>
@@ -338,7 +345,7 @@ export function TaskDetailDrawer({
 
                 <div className="col-span-2 space-y-1.5 sm:col-span-1">
                   <label className="block text-xs font-semibold text-muted-foreground">
-                    Due Date
+                    {t("dueDateLabel")}
                   </label>
                   <input
                     type="date"
@@ -353,7 +360,7 @@ export function TaskDetailDrawer({
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-muted-foreground">
-                  Description
+                  {t("descLabel")}
                 </label>
                 <textarea
                   rows={3}
@@ -368,7 +375,7 @@ export function TaskDetailDrawer({
             {/* Subtasks Checklist */}
             <div className="space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Subtasks ({subtasks.filter((s) => s.completed).length}/{subtasks.length})
+                {t("subtasksLabel")} ({subtasks.filter((s) => s.completed).length}/{subtasks.length})
               </p>
               <ul className="space-y-1.5">
                 {subtasks.map((st, idx) => (
@@ -412,7 +419,7 @@ export function TaskDetailDrawer({
                   <Input
                     value={newSubtask}
                     onChange={(e) => setNewSubtask(e.target.value)}
-                    placeholder="Add a subtask..."
+                    placeholder={t("addSubtaskPlaceholder")}
                     className="h-9 text-xs"
                   />
                   <Button type="button" variant="glass" size="sm" onClick={addSubtask}>
@@ -426,7 +433,7 @@ export function TaskDetailDrawer({
               <div className="flex justify-end">
                 <Button type="button" onClick={handleSaveChanges} disabled={saving}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>Save Changes</span>
+                  <span>{tCommon("save")}</span>
                 </Button>
               </div>
             ) : null}
@@ -435,12 +442,14 @@ export function TaskDetailDrawer({
             <div className="space-y-3 border-t border-border/30 pt-5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <MessageSquare className="h-3.5 w-3.5 text-amethyst-400" />
-                <span>Comments ({comments.length})</span>
+                <span>
+                  {t("commentsLabel")} ({comments.length})
+                </span>
               </div>
 
               <div className="space-y-2.5">
                 {comments.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No comments yet.</p>
+                  <p className="text-xs text-muted-foreground">{t("noComments")}</p>
                 ) : (
                   comments.map((c) => (
                     <div
@@ -465,7 +474,7 @@ export function TaskDetailDrawer({
                 <Input
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Write a comment or update..."
+                  placeholder={t("commentPlaceholder")}
                   className="h-9 text-xs"
                 />
                 <Button type="submit" size="sm" disabled={postingComment || !commentText.trim()}>

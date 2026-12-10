@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import {
   ArrowRight,
   CalendarClock,
@@ -34,7 +35,15 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;
-  const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
+  const [access, tDash, tCommon, tNav, tRoles, tStatus, tPriority] = await Promise.all([
+    requireWorkspaceAccess(workspaceSlug, session.user.id),
+    getTranslations("dashboard"),
+    getTranslations("common"),
+    getTranslations("nav"),
+    getTranslations("roles"),
+    getTranslations("statuses"),
+    getTranslations("priorities"),
+  ]);
 
   await connectToDatabase();
 
@@ -85,28 +94,28 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
 
   const kpis = [
     {
-      label: "Active Projects",
+      label: tDash("kpiProjects"),
       value: projects.length,
       icon: FolderKanban,
       accent: "text-amethyst-400 bg-amethyst-600/20",
       href: `${base}/projects`,
     },
     {
-      label: "Total Tasks",
+      label: tDash("kpiTasks"),
       value: tasks.length,
       icon: Layers,
       accent: "text-blue-400 bg-blue-500/15",
       href: `${base}/tasks`,
     },
     {
-      label: "Pending Approvals",
+      label: tDash("kpiPending"),
       value: pendingApprovals.length,
       icon: Clock,
       accent: "text-amber-400 bg-amber-500/15",
       href: `${base}/approvals`,
     },
     {
-      label: "Team Members",
+      label: tDash("kpiMembers"),
       value: memberCount,
       icon: Users,
       accent: "text-emerald-400 bg-emerald-500/15",
@@ -121,27 +130,23 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {access.workspaceName} Overview
+              {access.workspaceName} · {tDash("overviewSuffix")}
             </h1>
-            <Badge variant="amethyst" className="uppercase">
-              {access.role}
-            </Badge>
+            <Badge variant="amethyst">{tRoles(access.role)}</Badge>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Track sprint momentum, review manager approvals, and manage team projects in real time.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{tDash("subtitle")}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="glass" size="sm" asChild>
             <Link href={`${base}/approvals`}>
               <ShieldCheck className="h-4 w-4 text-amber-400" />
-              <span>Approvals ({pendingApprovals.length})</span>
+              <span>{tDash("approvalsBtn", { count: pendingApprovals.length })}</span>
             </Link>
           </Button>
           <Button size="sm" asChild>
             <Link href={`${base}/projects`}>
-              <span>Open Projects</span>
+              <span>{tDash("openProjects")}</span>
               <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </Link>
           </Button>
@@ -179,23 +184,22 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
         }))}
       />
 
-      {/* Projects + Upcoming Deadlines + Approval Preview */}
+      {/* Projects + Pending Approvals + Upcoming Deadlines */}
       <section className="grid gap-6 lg:grid-cols-12">
-        {/* Active Projects */}
         <GlassCard elevated className="space-y-4 lg:col-span-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-foreground">Workspace Projects</h2>
+            <h2 className="text-base font-bold text-foreground">{tDash("workspaceProjects")}</h2>
             <Link
               href={`${base}/projects`}
               className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
             >
-              View all
+              {tCommon("viewAll")}
             </Link>
           </div>
 
           {projects.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border/50 p-6 text-center text-sm text-muted-foreground">
-              No projects yet. Create your first project to unlock Kanban boards.
+              {tDash("noProjects")}
             </p>
           ) : (
             <ul className="space-y-2.5">
@@ -210,12 +214,12 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
                         {project.name}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Priority: <span className="capitalize">{project.priority}</span>
-                        {project.requireManagerApproval ? " · Approval Gate ON" : ""}
+                        {tDash("priorityLabel")}: {tPriority(project.priority)}
+                        {project.requireManagerApproval ? ` · ${tDash("approvalGateOn")}` : ""}
                       </p>
                     </div>
-                    <Badge variant="info" className="shrink-0 capitalize">
-                      {project.status}
+                    <Badge variant="info" className="shrink-0">
+                      {tStatus(project.status)}
                     </Badge>
                   </Link>
                 </li>
@@ -224,18 +228,17 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
           )}
         </GlassCard>
 
-        {/* Pending Approvals */}
         <GlassCard elevated className="space-y-4 lg:col-span-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-amethyst-400" />
-              <h2 className="text-base font-bold text-foreground">Manager Approval Queue</h2>
+              <h2 className="text-base font-bold text-foreground">{tDash("approvalQueue")}</h2>
             </div>
             <Link
               href={`${base}/approvals`}
               className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
             >
-              Review
+              {tCommon("review")}
             </Link>
           </div>
 
@@ -243,7 +246,7 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
             <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border/50 p-6 text-center">
               <CheckCircle2 className="h-6 w-6 text-status-success" />
               <p className="text-sm text-muted-foreground">
-                All caught up! {doneTasks.length} tasks approved and completed.
+                {tDash("allCaughtUp", { count: doneTasks.length })}
               </p>
             </div>
           ) : (
@@ -255,8 +258,8 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-semibold text-foreground">{task.title}</p>
-                    <Badge variant="warning" className="shrink-0 capitalize">
-                      {task.priority}
+                    <Badge variant="warning" className="shrink-0">
+                      {tPriority(task.priority)}
                     </Badge>
                   </div>
                   {task.description ? (
@@ -270,24 +273,23 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
           )}
         </GlassCard>
 
-        {/* Upcoming Deadlines */}
         <GlassCard elevated className="space-y-4 lg:col-span-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-amethyst-400" />
-              <h2 className="text-base font-bold text-foreground">Deadlines</h2>
+              <h2 className="text-base font-bold text-foreground">{tDash("deadlines")}</h2>
             </div>
             <Link
               href={`${base}/calendar`}
               className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
             >
-              Calendar
+              {tNav("calendar")}
             </Link>
           </div>
 
           {upcomingDeadlines.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border/50 p-6 text-center text-xs text-muted-foreground">
-              No upcoming deadlines scheduled.
+              {tDash("noDeadlines")}
             </p>
           ) : (
             <ul className="space-y-2.5">
@@ -300,11 +302,14 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
                   >
                     <p className="truncate text-xs font-semibold text-foreground">{task.title}</p>
                     <div className="mt-1 flex items-center justify-between text-[11px]">
-                      <span className={isOverdue ? "font-semibold text-red-400" : "text-muted-foreground"}>
+                      <span
+                        dir="ltr"
+                        className={isOverdue ? "font-semibold text-red-400" : "text-muted-foreground"}
+                      >
                         {task.dueDate?.toISOString().slice(0, 10)}
                       </span>
                       <Badge variant={isOverdue ? "danger" : "amethyst"} className="text-[10px]">
-                        {isOverdue ? "Overdue" : task.priority}
+                        {isOverdue ? tDash("overdue") : tPriority(task.priority)}
                       </Badge>
                     </div>
                   </li>

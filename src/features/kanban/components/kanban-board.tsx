@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   DndContext,
   DragOverlay,
@@ -77,10 +78,12 @@ function priorityBadgeVariant(priority: TaskPriority) {
 function KanbanCard({
   task,
   canWork,
+  priorityLabel,
   onSelect,
 }: {
   task: TaskItemDTO;
   canWork: boolean;
+  priorityLabel: string;
   onSelect: (id: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -101,8 +104,8 @@ function KanbanCard({
       }`}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
-        <Badge variant={priorityBadgeVariant(task.priority)} className="text-[10px] capitalize">
-          {task.priority}
+        <Badge variant={priorityBadgeVariant(task.priority)} className="text-[10px]">
+          {priorityLabel}
         </Badge>
         {canWork ? (
           <button
@@ -166,16 +169,22 @@ function KanbanColumn({
   title,
   dotClass,
   lockedForUser,
+  lockedTooltip,
+  dropHereLabel,
   tasks,
   canWork,
+  getPriorityLabel,
   onSelectTask,
 }: {
   status: TaskStatus;
   title: string;
   dotClass: string;
   lockedForUser: boolean;
+  lockedTooltip: string;
+  dropHereLabel: string;
   tasks: TaskItemDTO[];
   canWork: boolean;
+  getPriorityLabel: (p: TaskPriority) => string;
   onSelectTask: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
@@ -198,7 +207,7 @@ function KanbanColumn({
           </span>
         </div>
         {lockedForUser ? (
-          <span title="Requires Manager Approval to drop here">
+          <span title={lockedTooltip}>
             <Lock className="h-3.5 w-3.5 text-amber-400" />
           </span>
         ) : null}
@@ -206,11 +215,17 @@ function KanbanColumn({
 
       <div className="flex flex-1 flex-col gap-2.5">
         {tasks.map((task) => (
-          <KanbanCard key={task.id} task={task} canWork={canWork} onSelect={onSelectTask} />
+          <KanbanCard
+            key={task.id}
+            task={task}
+            canWork={canWork}
+            priorityLabel={getPriorityLabel(task.priority)}
+            onSelect={onSelectTask}
+          />
         ))}
         {tasks.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/35 p-4 text-center text-xs text-muted-foreground/70">
-            Drop task here
+            {dropHereLabel}
           </div>
         ) : null}
       </div>
@@ -231,6 +246,10 @@ export function KanbanBoard({
   initialOpenTaskId = null,
 }: KanbanBoardProps) {
   const router = useRouter();
+  const t = useTranslations("kanban");
+  const tCommon = useTranslations("common");
+  const tStatus = useTranslations("statuses");
+  const tPriority = useTranslations("priorities");
   const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialOpenTaskId);
@@ -371,13 +390,11 @@ export function KanbanBoard({
             {requireManagerApproval ? (
               <Badge variant="amethyst">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Manager Approval Gate ON</span>
+                <span>{t("gateOn")}</span>
               </Badge>
             ) : null}
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Drag & drop cards across columns. Click any card for subtasks, comments, and approvals.
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -385,29 +402,29 @@ export function KanbanBoard({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter board..."
+              placeholder={t("filterPlaceholder")}
               startIcon={<Search className="h-3.5 w-3.5" />}
               className="h-9 text-xs"
             />
           </div>
 
           <select
-            aria-label="Filter by priority"
+            aria-label={t("priorityLabel")}
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
             className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
           >
-            <option value="all">All Priorities</option>
-            <option value="urgent">Urgent</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
+            <option value="all">{t("allPriorities")}</option>
+            <option value="urgent">{tPriority("urgent")}</option>
+            <option value="high">{tPriority("high")}</option>
+            <option value="medium">{tPriority("medium")}</option>
+            <option value="low">{tPriority("low")}</option>
           </select>
 
           {canCreateTask ? (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4" />
-              <span>New Task</span>
+              <span>{t("newTask")}</span>
             </Button>
           ) : null}
         </div>
@@ -420,11 +437,14 @@ export function KanbanBoard({
             <KanbanColumn
               key={col.status}
               status={col.status}
-              title={col.title}
+              title={tStatus(col.status)}
               dotClass={col.dotClass}
               lockedForUser={col.status === "done" && requireManagerApproval && !canApprove}
-              tasks={filteredTasks.filter((t) => t.status === col.status)}
+              lockedTooltip={t("lockedTooltip")}
+              dropHereLabel={t("dropHere")}
+              tasks={filteredTasks.filter((tItem) => tItem.status === col.status)}
               canWork={canWork}
+              getPriorityLabel={(p) => tPriority(p)}
               onSelectTask={setSelectedTaskId}
             />
           ))}
@@ -464,11 +484,11 @@ export function KanbanBoard({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">Create Task</h2>
+              <h2 className="text-lg font-bold text-foreground">{t("modalTitle")}</h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                aria-label="Close modal"
+                aria-label={tCommon("cancel")}
                 className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -477,8 +497,8 @@ export function KanbanBoard({
 
             <form onSubmit={handleCreateTask} className="space-y-4">
               <Input
-                label="Task Title"
-                placeholder="Implement RBAC audit log filters"
+                label={t("titleLabel")}
+                placeholder={t("titlePlaceholder")}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 required
@@ -487,13 +507,13 @@ export function KanbanBoard({
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-muted-foreground">
-                  Description
+                  {t("descLabel")}
                 </label>
                 <textarea
                   rows={3}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Acceptance criteria and notes..."
+                  placeholder={t("descPlaceholder")}
                   className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-amethyst-400 dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                 />
               </div>
@@ -501,31 +521,33 @@ export function KanbanBoard({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
-                    Priority
+                    {t("priorityLabel")}
                   </label>
                   <select
                     value={newPriority}
                     onChange={(e) => setNewPriority(e.target.value as TaskPriority)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold capitalize text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                   >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
+                    <option value="low">{tPriority("low")}</option>
+                    <option value="medium">{tPriority("medium")}</option>
+                    <option value="high">{tPriority("high")}</option>
+                    <option value="urgent">{tPriority("urgent")}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">Column</label>
+                  <label className="block text-xs font-semibold text-muted-foreground">
+                    {t("columnLabel")}
+                  </label>
                   <select
                     value={newStatus}
                     onChange={(e) => setNewStatus(e.target.value as TaskStatus)}
                     className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                   >
-                    <option value="backlog">Backlog</option>
-                    <option value="todo">Todo</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="pending_approval">Pending Approval</option>
+                    <option value="backlog">{tStatus("backlog")}</option>
+                    <option value="todo">{tStatus("todo")}</option>
+                    <option value="in_progress">{tStatus("in_progress")}</option>
+                    <option value="pending_approval">{tStatus("pending_approval")}</option>
                   </select>
                 </div>
               </div>
@@ -533,14 +555,14 @@ export function KanbanBoard({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
-                    Assign To
+                    {t("assignToLabel")}
                   </label>
                   <select
                     value={newAssigneeId}
                     onChange={(e) => setNewAssigneeId(e.target.value)}
                     className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                   >
-                    <option value="">Unassigned</option>
+                    <option value="">{tCommon("unassigned")}</option>
                     {workspaceMembers.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -551,7 +573,7 @@ export function KanbanBoard({
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
-                    Due Date
+                    {t("dueDateLabel")}
                   </label>
                   <input
                     type="date"
@@ -565,11 +587,11 @@ export function KanbanBoard({
 
               <div className="flex justify-end gap-2.5 pt-2">
                 <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
-                  Cancel
+                  {tCommon("cancel")}
                 </Button>
                 <Button type="submit" disabled={creating}>
                   {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>Create Task</span>
+                  <span>{t("createCta")}</span>
                 </Button>
               </div>
             </form>

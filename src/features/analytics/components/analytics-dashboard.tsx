@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Download, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,22 +44,23 @@ export function AnalyticsDashboard({
   workload,
   projectBreakdown,
 }: AnalyticsDashboardProps) {
+  const t = useTranslations("analytics");
+  const tRoles = useTranslations("roles");
+
   return (
     <div className="space-y-8 animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Analytics & Team Workload
+            {t("title")}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Server-aggregated completion velocity, member capacity utilization, and CSV exports.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         <Button variant="glass" size="sm" asChild>
           <a href={`/api/workspaces/${workspaceId}/analytics?format=csv`}>
             <Download className="h-4 w-4 text-amethyst-400" />
-            <span>Export CSV</span>
+            <span>{t("exportCsv")}</span>
           </a>
         </Button>
       </div>
@@ -66,26 +68,26 @@ export function AnalyticsDashboard({
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <GlassCard className="space-y-1">
-          <p className="text-xs text-muted-foreground">Completion Rate</p>
+          <p className="text-xs text-muted-foreground">{t("completionRate")}</p>
           <p className="text-3xl font-extrabold text-emerald-400">{kpis.completionRate}%</p>
           <p className="text-[11px] text-muted-foreground">
-            {kpis.completedTasks} of {kpis.totalTasks} tasks approved
+            {t("approvedOfTotal", { done: kpis.completedTasks, total: kpis.totalTasks })}
           </p>
         </GlassCard>
         <GlassCard className="space-y-1">
-          <p className="text-xs text-muted-foreground">Active Projects</p>
+          <p className="text-xs text-muted-foreground">{t("activeProjects")}</p>
           <p className="text-3xl font-extrabold text-foreground">{kpis.totalProjects}</p>
-          <p className="text-[11px] text-muted-foreground">Across workspace</p>
+          <p className="text-[11px] text-muted-foreground">{t("acrossWorkspace")}</p>
         </GlassCard>
         <GlassCard className="space-y-1">
-          <p className="text-xs text-muted-foreground">Awaiting Approval</p>
+          <p className="text-xs text-muted-foreground">{t("awaitingApproval")}</p>
           <p className="text-3xl font-extrabold text-amber-400">{kpis.pendingApprovals}</p>
-          <p className="text-[11px] text-muted-foreground">In manager review queue</p>
+          <p className="text-[11px] text-muted-foreground">{t("inReviewQueue")}</p>
         </GlassCard>
         <GlassCard className="space-y-1">
-          <p className="text-xs text-muted-foreground">Overdue Tasks</p>
+          <p className="text-xs text-muted-foreground">{t("overdueTasks")}</p>
           <p className="text-3xl font-extrabold text-red-400">{kpis.overdueTasks}</p>
-          <p className="text-[11px] text-muted-foreground">Past scheduled deadline</p>
+          <p className="text-[11px] text-muted-foreground">{t("pastDeadline")}</p>
         </GlassCard>
       </div>
 
@@ -97,7 +99,7 @@ export function AnalyticsDashboard({
         <GlassCard elevated className="space-y-4">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-amethyst-400" />
-            <h2 className="text-base font-bold text-foreground">Team Member Workload</h2>
+            <h2 className="text-base font-bold text-foreground">{t("teamWorkload")}</h2>
           </div>
 
           <div className="space-y-3.5">
@@ -109,12 +111,16 @@ export function AnalyticsDashboard({
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-foreground">{member.name}</span>
-                      <Badge variant="amethyst" className="text-[10px] uppercase">
-                        {member.role}
+                      <Badge variant="amethyst" className="text-[10px]">
+                        {tRoles(member.role)}
                       </Badge>
                     </div>
                     <span className="text-muted-foreground">
-                      {member.completed}/{member.assigned} done · {member.inProgress} active
+                      {t("memberStats", {
+                        completed: member.completed,
+                        assigned: member.assigned,
+                        active: member.inProgress,
+                      })}
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-amethyst-200/50 dark:bg-amethyst-950/70">
@@ -130,7 +136,7 @@ export function AnalyticsDashboard({
         </GlassCard>
 
         <GlassCard elevated className="space-y-4">
-          <h2 className="text-base font-bold text-foreground">Project Completion Rates</h2>
+          <h2 className="text-base font-bold text-foreground">{t("projectCompletion")}</h2>
           <div className="space-y-3.5">
             {projectBreakdown.map((proj) => (
               <div key={proj.id} className="space-y-1.5">

@@ -41,6 +41,8 @@ export function CommandMenu({
 }: CommandMenuProps) {
   const router = useRouter();
   const tNav = useTranslations("nav");
+  const tCmd = useTranslations("command");
+  const tStatus = useTranslations("statuses");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
 
@@ -104,7 +106,7 @@ export function CommandMenu({
               autoFocus
               value={query}
               onValueChange={setQuery}
-              placeholder="Search tasks, projects, teammates, or jump to page..."
+              placeholder={tCmd("placeholder")}
               className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
             />
             <button
@@ -120,7 +122,7 @@ export function CommandMenu({
           <Command.List className="max-h-[60vh] overflow-y-auto p-2">
             {results && results.tasks.length > 0 ? (
               <Command.Group
-                heading="Tasks"
+                heading={tCmd("tasksGroup")}
                 className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
               >
                 {results.tasks.map((task) => (
@@ -131,8 +133,8 @@ export function CommandMenu({
                     className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors aria-selected:bg-amethyst-600/20 hover:bg-amethyst-600/15"
                   >
                     <span className="truncate font-medium">{task.title}</span>
-                    <Badge variant="amethyst" className="shrink-0 text-[10px] capitalize">
-                      {task.status.replace("_", " ")}
+                    <Badge variant="amethyst" className="shrink-0 text-[10px]">
+                      {tStatus(task.status)}
                     </Badge>
                   </Command.Item>
                 ))}
@@ -141,7 +143,7 @@ export function CommandMenu({
 
             {results && results.projects.length > 0 ? (
               <Command.Group
-                heading="Projects"
+                heading={tCmd("projectsGroup")}
                 className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
               >
                 {results.projects.map((project) => (
@@ -155,8 +157,8 @@ export function CommandMenu({
                       <FolderKanban className="h-4 w-4 text-amethyst-400" />
                       {project.name}
                     </span>
-                    <Badge variant="info" className="shrink-0 text-[10px] capitalize">
-                      {project.status}
+                    <Badge variant="info" className="shrink-0 text-[10px]">
+                      {tStatus(project.status)}
                     </Badge>
                   </Command.Item>
                 ))}
@@ -164,7 +166,7 @@ export function CommandMenu({
             ) : null}
 
             <Command.Group
-              heading="Quick Navigation"
+              heading={tCmd("navGroup")}
               className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
             >
               {quickNav.map((item) => {

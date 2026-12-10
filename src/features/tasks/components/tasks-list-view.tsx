@@ -3,6 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Calendar, CheckSquare, Search, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -35,6 +36,10 @@ export function TasksListView({
   canWork,
 }: TasksListViewProps) {
   const router = useRouter();
+  const t = useTranslations("tasks");
+  const tStatus = useTranslations("statuses");
+  const tPriority = useTranslations("priorities");
+  const tKanban = useTranslations("kanban");
   const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
   const [tab, setTab] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
@@ -62,27 +67,30 @@ export function TasksListView({
   }
 
   const tabs: Array<{ id: FilterTab; label: string }> = [
-    { id: "all", label: `All (${tasks.length})` },
+    { id: "all", label: t("tabAll", { count: tasks.length }) },
     {
       id: "mine",
-      label: `Assigned to Me (${tasks.filter((t) => t.assignees.some((a) => a.id === currentUserId)).length})`,
+      label: t("tabMine", {
+        count: tasks.filter((item) => item.assignees.some((a) => a.id === currentUserId)).length,
+      }),
     },
     {
       id: "pending_approval",
-      label: `Pending Approval (${tasks.filter((t) => t.status === "pending_approval").length})`,
+      label: t("tabPending", {
+        count: tasks.filter((item) => item.status === "pending_approval").length,
+      }),
     },
-    { id: "high_priority", label: "Urgent & High" },
-    { id: "done", label: "Completed" },
+    { id: "high_priority", label: t("tabHigh") },
+    { id: "done", label: t("tabDone") },
   ];
 
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">My Tasks</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Filter across all workspace projects, inspect subtasks, and submit completed work for
-          manager sign-off.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          {t("title")}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
       {/* Tabs + Search */}
@@ -108,7 +116,7 @@ export function TasksListView({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks..."
+            placeholder={t("searchPlaceholder")}
             startIcon={<Search className="h-4 w-4" />}
             className="h-9 text-xs"
           />
@@ -120,17 +128,17 @@ export function TasksListView({
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-14 text-center">
             <CheckSquare className="h-8 w-8 text-amethyst-400/70" />
-            <p className="text-sm font-semibold text-foreground">No tasks match this filter</p>
+            <p className="text-sm font-semibold text-foreground">{t("empty")}</p>
           </div>
         ) : (
           <table className="w-full text-start text-sm">
             <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="px-5 py-3.5 text-start">Task</th>
-                <th className="px-5 py-3.5 text-start">Project</th>
-                <th className="px-5 py-3.5 text-start">Status</th>
-                <th className="px-5 py-3.5 text-start">Priority</th>
-                <th className="px-5 py-3.5 text-start">Due Date</th>
+                <th className="px-5 py-3.5 text-start">{t("colTask")}</th>
+                <th className="px-5 py-3.5 text-start">{t("colProject")}</th>
+                <th className="px-5 py-3.5 text-start">{t("colStatus")}</th>
+                <th className="px-5 py-3.5 text-start">{t("colPriority")}</th>
+                <th className="px-5 py-3.5 text-start">{t("colDue")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/25">
@@ -144,7 +152,7 @@ export function TasksListView({
                     <p className="font-semibold text-foreground">{task.title}</p>
                     {task.subtasks.length > 0 ? (
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        Subtasks: {task.subtasks.filter((s) => s.completed).length}/
+                        {tKanban("subtasksLabel")}: {task.subtasks.filter((s) => s.completed).length}/
                         {task.subtasks.length}
                       </p>
                     ) : null}
@@ -159,12 +167,11 @@ export function TasksListView({
                             ? "warning"
                             : "info"
                       }
-                      className="capitalize"
                     >
                       {task.status === "pending_approval" ? (
                         <ShieldCheck className="h-3 w-3" />
                       ) : null}
-                      <span>{task.status.replace("_", " ")}</span>
+                      <span>{tStatus(task.status)}</span>
                     </Badge>
                   </td>
                   <td className="px-5 py-3.5">
@@ -176,9 +183,8 @@ export function TasksListView({
                             ? "warning"
                             : "amethyst"
                       }
-                      className="capitalize"
                     >
-                      {task.priority}
+                      {tPriority(task.priority)}
                     </Badge>
                   </td>
                   <td className="px-5 py-3.5 text-xs text-muted-foreground">

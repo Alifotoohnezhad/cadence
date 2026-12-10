@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Bell, CheckCheck, Circle, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,8 @@ interface InboxCenterProps {
 
 export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterProps) {
   const router = useRouter();
+  const t = useTranslations("inbox");
+  const tCommon = useTranslations("common");
   const [items, setItems] = useState<NotificationItemDTO[]>(initialNotifications);
   const [unreadOnly, setUnreadOnly] = useState(false);
 
@@ -61,12 +64,12 @@ export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterPr
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Inbox</h1>
-            <Badge variant="amethyst">{unreadCount} unread</Badge>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {t("title")}
+            </h1>
+            <Badge variant="amethyst">{t("unreadBadge", { count: unreadCount })}</Badge>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Task assignments, manager approval alerts, change requests, and team @mentions.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -75,12 +78,12 @@ export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterPr
             size="sm"
             onClick={() => setUnreadOnly((v) => !v)}
           >
-            {unreadOnly ? "Showing Unread" : "Unread Only"}
+            {unreadOnly ? t("showingUnread") : t("unreadOnly")}
           </Button>
           {unreadCount > 0 ? (
             <Button variant="glass" size="sm" onClick={markAllRead}>
               <CheckCheck className="h-4 w-4 text-amethyst-400" />
-              <span>Mark All Read</span>
+              <span>{t("markAllRead")}</span>
             </Button>
           ) : null}
         </div>
@@ -89,8 +92,8 @@ export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterPr
       {visible.length === 0 ? (
         <GlassCard elevated className="flex flex-col items-center gap-3 py-16 text-center">
           <Bell className="h-10 w-10 text-amethyst-400/70" />
-          <p className="text-base font-bold text-foreground">You are all caught up!</p>
-          <p className="text-xs text-muted-foreground">No notifications to display right now.</p>
+          <p className="text-base font-bold text-foreground">{t("emptyTitle")}</p>
+          <p className="text-xs text-muted-foreground">{t("emptySub")}</p>
         </GlassCard>
       ) : (
         <GlassCard elevated className="divide-y divide-border/25 p-0">
@@ -124,7 +127,7 @@ export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterPr
               {item.linkUrl ? (
                 <Button variant="glass" size="sm" asChild>
                   <Link href={item.linkUrl}>
-                    <span>Open</span>
+                    <span>{tCommon("open")}</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </Link>
                 </Button>

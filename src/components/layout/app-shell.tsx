@@ -72,6 +72,9 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const tNav = useTranslations("nav");
+  const tCommon = useTranslations("common");
+  const tRoles = useTranslations("roles");
+  const tCmd = useTranslations("command");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -134,8 +137,8 @@ export function AppShell({
           >
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-foreground">{workspaceName}</p>
-              <p className="truncate text-[11px] uppercase tracking-wider text-amethyst-400">
-                {userRole}
+              <p className="truncate text-[11px] font-medium text-amethyst-400">
+                {tRoles(userRole)}
               </p>
             </div>
             <ChevronDown
@@ -164,8 +167,8 @@ export function AppShell({
                   )}
                 >
                   <span className="truncate">{ws.name}</span>
-                  <Badge variant="amethyst" className="text-[10px] uppercase">
-                    {ws.role}
+                  <Badge variant="amethyst" className="text-[10px]">
+                    {tRoles(ws.role)}
                   </Badge>
                 </Link>
               ))}
@@ -175,7 +178,7 @@ export function AppShell({
                 className="flex items-center gap-2 rounded-lg border-t border-border/25 px-2.5 pt-2.5 pb-1.5 text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Create Workspace</span>
+                <span>{tCommon("createWorkspace")}</span>
               </Link>
             </div>
           ) : null}
@@ -304,7 +307,7 @@ export function AppShell({
               className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-medium text-muted-foreground backdrop-blur-md transition-all hover:border-amethyst-400/70 hover:text-foreground dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
             >
               <Search className="h-3.5 w-3.5 text-amethyst-400" />
-              <span className="hidden md:inline">Search...</span>
+              <span className="hidden md:inline">{tCmd("trigger")}</span>
               <kbd
                 dir="ltr"
                 className="hidden rounded bg-amethyst-600/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amethyst-400 sm:inline"

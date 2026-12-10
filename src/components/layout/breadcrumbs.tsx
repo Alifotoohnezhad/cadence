@@ -37,7 +37,7 @@ export function Breadcrumbs({ workspaceSlug, workspaceName }: BreadcrumbsProps) 
       const label = translationKey
         ? tNav(translationKey)
         : segment.length === 24 && /^[a-f\d]+$/i.test(segment)
-          ? "Board"
+          ? tNav("board")
           : segment.replace(/-/g, " ");
       return { label, href };
     }),

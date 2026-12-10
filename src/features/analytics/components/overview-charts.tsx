@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   Area,
   AreaChart,
@@ -18,17 +19,12 @@ interface OverviewChartsProps {
   statusDistribution: Array<{ status: string; count: number }>;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  backlog: "Backlog",
-  todo: "Todo",
-  in_progress: "In Progress",
-  pending_approval: "Approval",
-  done: "Done",
-};
-
 export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProps) {
+  const tDash = useTranslations("dashboard");
+  const tStatus = useTranslations("statuses");
+
   const formattedStatus = statusDistribution.map((item) => ({
-    name: STATUS_LABELS[item.status] ?? item.status,
+    name: tStatus(item.status),
     count: item.count,
   }));
 
@@ -36,10 +32,8 @@ export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProp
     <div className="grid gap-6 lg:grid-cols-12">
       <GlassCard elevated className="space-y-4 lg:col-span-7">
         <div>
-          <h2 className="text-base font-bold text-foreground">Sprint Velocity & Completion Trend</h2>
-          <p className="text-xs text-muted-foreground">
-            Cumulative tasks created vs approved completions (last 7 days)
-          </p>
+          <h2 className="text-base font-bold text-foreground">{tDash("velocityTitle")}</h2>
+          <p className="text-xs text-muted-foreground">{tDash("velocitySub")}</p>
         </div>
         <div className="h-[250px] w-full" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
@@ -69,7 +63,7 @@ export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProp
               <Area
                 type="monotone"
                 dataKey="created"
-                name="Total Tasks"
+                name={tDash("totalTasksLegend")}
                 stroke="rgb(var(--palette-400))"
                 strokeWidth={2}
                 fill="url(#cadenceCreatedGrad)"
@@ -77,7 +71,7 @@ export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProp
               <Area
                 type="monotone"
                 dataKey="completed"
-                name="Approved Done"
+                name={tDash("approvedDoneLegend")}
                 stroke="#22C55E"
                 strokeWidth={2}
                 fill="url(#cadenceDoneGrad)"
@@ -89,8 +83,8 @@ export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProp
 
       <GlassCard elevated className="space-y-4 lg:col-span-5">
         <div>
-          <h2 className="text-base font-bold text-foreground">Task Status Distribution</h2>
-          <p className="text-xs text-muted-foreground">Live task breakdown across workflow stages</p>
+          <h2 className="text-base font-bold text-foreground">{tDash("statusDistTitle")}</h2>
+          <p className="text-xs text-muted-foreground">{tDash("statusDistSub")}</p>
         </div>
         <div className="h-[250px] w-full" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
@@ -107,7 +101,12 @@ export function OverviewCharts({ trend, statusDistribution }: OverviewChartsProp
                   fontSize: "12px",
                 }}
               />
-              <Bar dataKey="count" name="Tasks" fill="rgb(var(--palette-500))" radius={[8, 8, 0, 0]} />
+              <Bar
+                dataKey="count"
+                name={tDash("kpiTasks")}
+                fill="rgb(var(--palette-500))"
+                radius={[8, 8, 0, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

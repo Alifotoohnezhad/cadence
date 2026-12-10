@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   Building2,
   KeyRound,
@@ -59,6 +60,9 @@ export function SettingsSuite({
   canDeleteWorkspace,
 }: SettingsSuiteProps) {
   const router = useRouter();
+  const t = useTranslations("settings");
+  const tRoles = useTranslations("roles");
+  const tMembers = useTranslations("members");
   const [tab, setTab] = useState<"profile" | "appearance" | "workspace" | "security">("profile");
 
   // Profile
@@ -193,20 +197,19 @@ export function SettingsSuite({
   }
 
   const tabs = [
-    { id: "profile" as const, label: "Account & Profile", icon: User },
-    { id: "appearance" as const, label: "Appearance & Palettes", icon: Palette },
-    { id: "workspace" as const, label: "Workspace", icon: Building2 },
-    { id: "security" as const, label: "Security & Sessions", icon: ShieldCheck },
+    { id: "profile" as const, label: t("tabProfile"), icon: User },
+    { id: "appearance" as const, label: t("tabAppearance"), icon: Palette },
+    { id: "workspace" as const, label: t("tabWorkspace"), icon: Building2 },
+    { id: "security" as const, label: t("tabSecurity"), icon: ShieldCheck },
   ];
 
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage your profile, bilingual appearance, theme palettes, workspace rules, and HttpOnly
-          token sessions.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          {t("title")}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
       {/* Tabs */}
@@ -234,18 +237,18 @@ export function SettingsSuite({
       {/* Profile Tab */}
       {tab === "profile" ? (
         <GlassCard elevated className="max-w-2xl space-y-5">
-          <h2 className="text-base font-bold text-foreground">Account & Profile</h2>
+          <h2 className="text-base font-bold text-foreground">{t("tabProfile")}</h2>
           <form onSubmit={saveProfile} className="space-y-4">
             <Input
-              label="Full Name"
+              label={t("fullNameLabel")}
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
               required
             />
-            <Input label="Email Address" value={userEmail} disabled dir="ltr" />
+            <Input label={t("emailLabel")} value={userEmail} disabled dir="ltr" />
             <Button type="submit" disabled={savingProfile}>
               {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              <span>Save Profile</span>
+              <span>{t("saveProfile")}</span>
             </Button>
           </form>
         </GlassCard>
@@ -255,10 +258,8 @@ export function SettingsSuite({
       {tab === "appearance" ? (
         <GlassCard elevated className="max-w-2xl space-y-6">
           <div className="space-y-2">
-            <h2 className="text-base font-bold text-foreground">Theme Mode & Language</h2>
-            <p className="text-xs text-muted-foreground">
-              Switch Dark/Light mode or English LTR ↔ Persian RTL live.
-            </p>
+            <h2 className="text-base font-bold text-foreground">{t("modeAndLang")}</h2>
+            <p className="text-xs text-muted-foreground">{t("modeAndLangSub")}</p>
             <div className="flex items-center gap-3 pt-2">
               <LanguageSwitcher />
               <ThemeToggle />
@@ -266,9 +267,7 @@ export function SettingsSuite({
           </div>
 
           <div className="space-y-3 border-t border-border/30 pt-5">
-            <h2 className="text-base font-bold text-foreground">
-              1-Click Color Palette (Powered by theme.css)
-            </h2>
+            <h2 className="text-base font-bold text-foreground">{t("palettesTitle")}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {PALETTES.map((p) => (
                 <button
@@ -288,7 +287,7 @@ export function SettingsSuite({
                     />
                     <span className="text-xs font-bold text-foreground">{p.name}</span>
                   </div>
-                  {activePalette === p.id ? <Badge variant="amethyst">Active</Badge> : null}
+                  {activePalette === p.id ? <Badge variant="amethyst">{t("active")}</Badge> : null}
                 </button>
               ))}
             </div>
@@ -300,59 +299,54 @@ export function SettingsSuite({
       {tab === "workspace" ? (
         <div className="max-w-2xl space-y-6">
           <GlassCard elevated className="space-y-5">
-            <h2 className="text-base font-bold text-foreground">Workspace Settings</h2>
+            <h2 className="text-base font-bold text-foreground">{t("workspaceTitle")}</h2>
             <form onSubmit={saveWorkspace} className="space-y-4">
               <Input
-                label="Workspace Name"
+                label={t("wsNameLabel")}
                 value={wsName}
                 onChange={(e) => setWsName(e.target.value)}
                 disabled={!canUpdateWorkspace}
               />
               <Input
-                label="Workspace URL"
+                label={t("wsUrlLabel")}
                 value={`cadence.app/app/${workspaceSlug}`}
                 disabled
                 dir="ltr"
               />
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-muted-foreground">
-                  Default Invitation Role
+                  {t("defaultRoleLabel")}
                 </label>
                 <select
                   value={wsDefaultRole}
                   disabled={!canUpdateWorkspace}
                   onChange={(e) => setWsDefaultRole(e.target.value)}
-                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold uppercase text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
                 >
-                  <option value="admin">Admin</option>
-                  <option value="manager">Manager</option>
-                  <option value="member">Member</option>
-                  <option value="guest">Guest</option>
+                  <option value="admin">{tRoles("admin")}</option>
+                  <option value="manager">{tRoles("manager")}</option>
+                  <option value="member">{tRoles("member")}</option>
+                  <option value="guest">{tRoles("guest")}</option>
                 </select>
               </div>
               {canUpdateWorkspace ? (
                 <Button type="submit" disabled={savingWs}>
                   {savingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>Save Workspace</span>
+                  <span>{t("saveWorkspace")}</span>
                 </Button>
               ) : (
-                <p className="text-xs text-muted-foreground">
-                  Only Workspace Owners & Admins can modify workspace settings.
-                </p>
+                <p className="text-xs text-muted-foreground">{t("ownerAdminOnly")}</p>
               )}
             </form>
           </GlassCard>
 
           {canDeleteWorkspace ? (
             <GlassCard className="space-y-3 border-red-500/40 bg-red-500/10">
-              <h2 className="text-sm font-bold text-red-400">Danger Zone (Owner Only)</h2>
-              <p className="text-xs text-muted-foreground">
-                Archiving this workspace revokes immediate member access while retaining audit
-                records.
-              </p>
+              <h2 className="text-sm font-bold text-red-400">{t("dangerZone")}</h2>
+              <p className="text-xs text-muted-foreground">{t("dangerDesc")}</p>
               <Button variant="danger" size="sm" onClick={archiveWorkspace}>
                 <Trash2 className="h-4 w-4" />
-                <span>Archive Workspace</span>
+                <span>{t("archiveWs")}</span>
               </Button>
             </GlassCard>
           ) : null}
@@ -365,22 +359,20 @@ export function SettingsSuite({
           <GlassCard elevated className="space-y-3 border-amethyst-400/40">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-base font-bold text-foreground">
-                HttpOnly Dual-Token Security Architecture
-              </h2>
+              <h2 className="text-base font-bold text-foreground">{t("tokenArchTitle")}</h2>
             </div>
             <div className="grid gap-3 text-xs sm:grid-cols-3">
               <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">Access Token</p>
-                <p className="mt-0.5 text-muted-foreground">15 min · HS256 · HttpOnly + Bearer</p>
+                <p className="font-bold text-foreground">{t("accessTokenTitle")}</p>
+                <p className="mt-0.5 text-muted-foreground">{t("accessTokenDesc")}</p>
               </div>
               <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">Refresh Token</p>
-                <p className="mt-0.5 text-muted-foreground">7 days · SHA-256 · Auto-Rotating</p>
+                <p className="font-bold text-foreground">{t("refreshTokenTitle")}</p>
+                <p className="mt-0.5 text-muted-foreground">{t("refreshTokenDesc")}</p>
               </div>
               <div className="rounded-xl bg-amethyst-600/10 p-3">
-                <p className="font-bold text-foreground">Reuse Protection</p>
-                <p className="mt-0.5 text-muted-foreground">Revokes full token family on replay</p>
+                <p className="font-bold text-foreground">{t("reuseTitle")}</p>
+                <p className="mt-0.5 text-muted-foreground">{t("reuseDesc")}</p>
               </div>
             </div>
           </GlassCard>
@@ -388,19 +380,19 @@ export function SettingsSuite({
           <GlassCard elevated className="space-y-4">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-amethyst-400" />
-              <h2 className="text-base font-bold text-foreground">Change Password</h2>
+              <h2 className="text-base font-bold text-foreground">{t("changePasswordTitle")}</h2>
             </div>
             <form onSubmit={updatePassword} className="grid gap-4 sm:grid-cols-2">
               <Input
                 type="password"
-                label="Current Password"
+                label={t("currentPassLabel")}
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
               />
               <Input
                 type="password"
-                label="New Password"
+                label={t("newPassLabel")}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
@@ -408,7 +400,7 @@ export function SettingsSuite({
               <div className="sm:col-span-2">
                 <Button type="submit" disabled={savingPassword}>
                   {savingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>Update Password & Revoke Other Sessions</span>
+                  <span>{t("updatePassBtn")}</span>
                 </Button>
               </div>
             </form>
@@ -418,11 +410,11 @@ export function SettingsSuite({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Laptop className="h-4 w-4 text-amethyst-400" />
-                <h2 className="text-base font-bold text-foreground">Active Refresh Sessions</h2>
+                <h2 className="text-base font-bold text-foreground">{t("activeSessionsTitle")}</h2>
               </div>
               {sessions.length > 1 ? (
                 <Button variant="danger" size="sm" onClick={() => revokeSession()}>
-                  Sign Out All Other Devices
+                  {t("signOutOthers")}
                 </Button>
               ) : null}
             </div>
@@ -432,9 +424,7 @@ export function SettingsSuite({
                 <Loader2 className="h-5 w-5 animate-spin text-amethyst-400" />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No tracked HttpOnly refresh sessions yet. Sign in again to issue a token session.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("noSessions")}</p>
             ) : (
               <ul className="divide-y divide-border/25 text-xs">
                 {sessions.map((s) => {
@@ -444,10 +434,11 @@ export function SettingsSuite({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="truncate font-semibold text-foreground">{s.userAgent}</p>
-                          {isCurrent ? <Badge variant="success">Current</Badge> : null}
+                          {isCurrent ? <Badge variant="success">{t("currentBadge")}</Badge> : null}
                         </div>
                         <p className="mt-0.5 text-muted-foreground" dir="ltr">
-                          IP: {s.ipAddress} · Expires {new Date(s.expiresAt).toLocaleDateString()}
+                          IP: {s.ipAddress} · {tMembers("expires")}{" "}
+                          {new Date(s.expiresAt).toLocaleDateString()}
                         </p>
                       </div>
                       {!isCurrent ? (
@@ -456,7 +447,7 @@ export function SettingsSuite({
                           size="sm"
                           onClick={() => revokeSession(s.sessionId)}
                         >
-                          Revoke
+                          {tMembers("revoke")}
                         </Button>
                       ) : null}
                     </li>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { CheckCircle2, CheckSquare, Loader2, ShieldCheck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,9 @@ export function ApprovalsQueue({
   initialTasks,
 }: ApprovalsQueueProps) {
   const router = useRouter();
+  const t = useTranslations("approvals");
+  const tCommon = useTranslations("common");
+  const tPriority = useTranslations("priorities");
   const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -59,29 +63,21 @@ export function ApprovalsQueue({
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Manager Approval Queue
+              {t("title")}
             </h1>
-            <Badge variant="warning">{tasks.length} pending</Badge>
+            <Badge variant="warning">{t("pendingBadge", { count: tasks.length })}</Badge>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Review employee-submitted tasks before granting final Done sign-off or requesting
-            revisions.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        {!canApprove ? (
-          <Badge variant="info">Read-only view (Manager / Admin / Owner required to approve)</Badge>
-        ) : null}
+        {!canApprove ? <Badge variant="info">{t("readOnlyBadge")}</Badge> : null}
       </div>
 
       {tasks.length === 0 ? (
         <GlassCard elevated className="flex flex-col items-center gap-3 py-16 text-center">
           <CheckCircle2 className="h-10 w-10 text-status-success" />
-          <h2 className="text-lg font-bold text-foreground">Approval queue is empty</h2>
-          <p className="max-w-md text-xs text-muted-foreground">
-            Every submitted task has been reviewed. When teammates move tasks to Pending Approval,
-            they will appear here immediately.
-          </p>
+          <h2 className="text-lg font-bold text-foreground">{t("emptyTitle")}</h2>
+          <p className="max-w-md text-xs text-muted-foreground">{t("emptySub")}</p>
         </GlassCard>
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
@@ -94,11 +90,8 @@ export function ApprovalsQueue({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="amethyst">{task.projectName}</Badge>
-                      <Badge
-                        variant={task.priority === "urgent" ? "danger" : "warning"}
-                        className="capitalize"
-                      >
-                        {task.priority}
+                      <Badge variant={task.priority === "urgent" ? "danger" : "warning"}>
+                        {tPriority(task.priority)}
                       </Badge>
                     </div>
                     <h2 className="mt-2.5 text-base font-bold text-foreground">{task.title}</h2>
@@ -114,15 +107,15 @@ export function ApprovalsQueue({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amethyst-600/10 px-3.5 py-2.5 text-xs">
                   <span className="text-muted-foreground">
-                    Submitted by:{" "}
+                    {t("submittedBy")}:{" "}
                     <strong className="text-foreground">
-                      {task.submittedBy?.name ?? task.assignees[0]?.name ?? "Team Member"}
+                      {task.submittedBy?.name ?? task.assignees[0]?.name ?? "—"}
                     </strong>
                   </span>
                   {task.subtasks.length > 0 ? (
                     <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
                       <CheckSquare className="h-3.5 w-3.5" />
-                      {doneSubs}/{task.subtasks.length} subtasks done
+                      {t("subtasksDone", { done: doneSubs, total: task.subtasks.length })}
                     </span>
                   ) : null}
                 </div>
@@ -141,7 +134,7 @@ export function ApprovalsQueue({
                         ) : (
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         )}
-                        <span>Approve → Done</span>
+                        <span>{t("approveBtn")}</span>
                       </Button>
 
                       <Button
@@ -154,7 +147,7 @@ export function ApprovalsQueue({
                         }
                       >
                         <XCircle className="h-3.5 w-3.5 text-red-400" />
-                        <span>Request Changes</span>
+                        <span>{t("requestChangesBtn")}</span>
                       </Button>
                     </div>
 
@@ -164,7 +157,7 @@ export function ApprovalsQueue({
                           rows={2}
                           value={reason}
                           onChange={(e) => setReason(e.target.value)}
-                          placeholder="Describe required changes (sent to the employee's inbox)..."
+                          placeholder={t("reasonPlaceholder")}
                           className="w-full rounded-lg border border-border/50 bg-background/80 p-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-amethyst-400"
                         />
                         <div className="flex justify-end gap-2">
@@ -174,7 +167,7 @@ export function ApprovalsQueue({
                             size="sm"
                             onClick={() => setRejectingId(null)}
                           >
-                            Cancel
+                            {tCommon("cancel")}
                           </Button>
                           <Button
                             type="button"
@@ -183,7 +176,7 @@ export function ApprovalsQueue({
                             disabled={isBusy || reason.trim().length < 3}
                             onClick={() => decide(task.id, "request_changes")}
                           >
-                            Send Change Request
+                            {t("sendChangeRequest")}
                           </Button>
                         </div>
                       </div>
