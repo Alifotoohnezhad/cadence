@@ -1,0 +1,27 @@
+# Cadence — Multi-Tenant Project Management & Team Collaboration SaaS
+
+> Cadence is an open-source, production-grade multi-tenant Project Management SaaS built with Next.js 15 (App Router), TypeScript (strict), Tailwind CSS, and MongoDB (Mongoose). It supports English (LTR) and Persian (RTL), Dark & Light glassmorphic themes, Drag & Drop Kanban boards, 5-Role RBAC with custom member permission overrides, a Manager Task Approval workflow, dual Gregorian/Jalali calendars, and HttpOnly Access/Refresh token security.
+
+## Core Architecture
+- Architecture: Modular Monolith, Feature-Oriented, Server-First Next.js App Router
+- Multi-Tenancy: Strict workspace-scoped MongoDB queries (`workspaceId`) with server-enforced tenant membership checks (`requireWorkspaceAccess`)
+- Authentication & Session Security: Auth.js v5 (Google OAuth, GitHub OAuth, Credentials) paired with a BFF HttpOnly Dual-Token Engine (15-minute HS256 Access Token forwarded via `Authorization: Bearer` header + 7-day rotating SHA-256 hashed Refresh Token in MongoDB with reuse detection)
+- Authorization: Centralized 5-role RBAC policy engine (`owner`, `admin`, `manager`, `member`, `guest`) plus per-member Custom Permission Overrides (`canCreateAndAssignTasks`, `canApproveTasks`, `canCreateProjects`)
+- Manager Approval Gate: Projects with `requireManagerApproval: true` lock direct `done` transitions for regular members; tasks flow through `pending_approval` for Manager sign-off (`Approve` or `Request Changes`)
+
+## Key Routes
+- `/` — Product overview, interactive Kanban preview, architecture highlights
+- `/login`, `/register`, `/forgot-password` — Authentication & One-Click Live Demo Workspace
+- `/onboarding` — 3-step multi-tenant Workspace, Team Invitations, and First Project wizard
+- `/app/[workspaceSlug]` — Dashboard Overview & Live KPIs
+- `/app/[workspaceSlug]/projects` — Projects Directory & Project Kanban Boards
+- `/app/[workspaceSlug]/tasks` — My Tasks & Saved Filters
+- `/app/[workspaceSlug]/approvals` — Manager Task Approval Queue
+- `/app/[workspaceSlug]/calendar` — Localized Gregorian (EN) & Jalali/Shamsi (FA) Calendar
+- `/app/[workspaceSlug]/analytics` — Team Workload, Velocity Analytics & CSV Export
+- `/app/[workspaceSlug]/inbox` — Notification Center
+- `/app/[workspaceSlug]/members` — Team Members, RBAC Controls, Invitations & Immutable Audit Log
+- `/app/[workspaceSlug]/settings` — Profile, Workspace Settings, Theme Palettes & Active Sessions
+
+## Source Repository
+- GitHub: https://github.com/Alifotoohnezhad/cadence
