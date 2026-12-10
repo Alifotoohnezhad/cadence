@@ -1,0 +1,291 @@
+/**
+ * ============================================================================
+ * CADENCE — CENTRALIZED DESIGN SYSTEM & THEME TOKENS (SINGLE SOURCE OF TRUTH)
+ * ============================================================================
+ *
+ * Change ANY color, font, radius, shadow, glassmorphism blur, or motion timing
+ * in this single file and the entire application (Light Mode, Dark Mode, Logo,
+ * Buttons, Glass Cards, Borders, Glows, and Charts) updates automatically.
+ *
+ * HOW TO CHANGE THE ENTIRE APP COLOR THEME IN 1 STEP:
+ *   Option A (Preset Switch): Change `data-palette="royal-amethyst"` on <html>
+ *            in `src/app/layout.tsx` to one of:
+ *              - "royal-amethyst"  (Default — Palette 1)
+ *              - "nordic-slate"    (Palette 2)
+ *              - "emerald-sage"    (Palette 3)
+ *              - "obsidian-teal"   (Palette 4)
+ *   Option B (Custom Colors): Edit the `--palette-50` .. `--palette-950`
+ *            RGB channels below (format: `R G B`, no commas — required for
+ *            Tailwind alpha modifiers like `bg-amethyst-600/25`).
+ * ============================================================================
+ */
+
+/* ============================================================================
+ * 0. SELF-HOSTED LOCAL WEBFONTS (100% Offline, Zero CDN Blocking)
+ * ============================================================================ */
+
+/* English — Inter Variable (Weights 100–900, Regular & Italic) */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/Inter-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/Inter-Variable-Italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Persian & English Unified — IRANSansWeb (All Weights, Optical Metric Calibration) */
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_UltraLight.woff2") format("woff2");
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Bold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Black.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IRANSans";
+  src: url("/fonts/iransans/IRANSansWeb_Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 103%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* --------------------------------------------------------------------------
+   * 1. TYPOGRAPHY & FONTS (Unified IRANSans for both FA & EN)
+   *    To switch EN back to Inter, change `--font-en` to `"Inter", ...` below.
+   * -------------------------------------------------------------------------- */
+  --font-en: "IRANSans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-fa: "IRANSans", "Inter", Tahoma, system-ui, sans-serif;
+  --font-inter: var(--font-en);
+  --font-iransans: var(--font-fa);
+  --font-vazirmatn: var(--font-fa);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* --------------------------------------------------------------------------
+   * 2. ACTIVE BRAND COLOR SCALE (Default: Palette 1 — Royal Amethyst)
+   *    Space-separated RGB channels (`R G B`) power Tailwind opacity modifiers.
+   * -------------------------------------------------------------------------- */
+  --palette-50: 242 233 255;   /* #F2E9FF — Softest Lavender Tint */
+  --palette-100: 231 216 255;  /* #E7D8FF — Subtle Surface */
+  --palette-200: 209 184 255;  /* #D1B8FF — Light Border / Secondary Dark Ink */
+  --palette-300: 185 150 245;  /* #B996F5 — Soft Highlight */
+  --palette-400: 157 113 232;  /* #9D71E8 — Brand Accent / Glow */
+  --palette-500: 131 78 224;   /* #834EE0 — Primary Hover */
+  --palette-600: 106 47 200;   /* #6A2FC8 — Primary Brand CTA */
+  --palette-700: 59 30 120;    /* #3B1E78 — Deep Interactive Surface */
+  --palette-800: 37 19 77;     /* #25134D — Dark Glass Card / Light Secondary Ink */
+  --palette-900: 20 12 51;     /* #140C33 — Dark Sidebar / Elevated Glass */
+  --palette-950: 11 7 32;      /* #0B0720 — Deep Midnight Canvas */
+
+  /* --------------------------------------------------------------------------
+   * 3. SEMANTIC STATUS COLORS (Shared across Light & Dark)
+   * -------------------------------------------------------------------------- */
+  --color-status-success: 34 197 94;   /* #22C55E */
+  --color-status-warning: 245 158 11;  /* #F59E0B */
+  --color-status-error: 239 68 68;     /* #EF4444 */
+  --color-status-info: 59 130 246;     /* #3B82F6 */
+
+  /* --------------------------------------------------------------------------
+   * 4. SEMANTIC SURFACE, TEXT & BORDER TOKENS (LIGHT MODE DEFAULT)
+   *    Automatically derived from `--palette-*` so one palette edit shifts all!
+   * -------------------------------------------------------------------------- */
+  --color-bg-canvas: var(--palette-50);
+  --color-bg-sidebar: 255 255 255;
+  --color-bg-subtle: var(--palette-100);
+  --color-text-primary: var(--palette-950);
+  --color-text-secondary: var(--palette-800);
+  --color-brand-primary: var(--palette-600);
+  --color-brand-accent: var(--palette-500);
+  --color-brand-foreground: 255 255 255;
+  --color-border-default: var(--palette-200);
+
+  /* --------------------------------------------------------------------------
+   * 5. GLASSMORPHISM SURFACES (Light Mode)
+   * -------------------------------------------------------------------------- */
+  --glass-bg: 255 255 255;
+  --glass-bg-opacity: 0.8;
+  --glass-elevated-bg: 255 255 255;
+  --glass-elevated-opacity: 0.95;
+  --glass-border: var(--palette-200);
+  --glass-border-opacity: 0.7;
+  --glass-elevated-border-opacity: 0.85;
+  --glass-blur-card: 18px;
+  --glass-blur-elevated: 22px;
+
+  /* --------------------------------------------------------------------------
+   * 6. BORDER RADIUS TOKENS
+   * -------------------------------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* --------------------------------------------------------------------------
+   * 7. SHADOWS & BRAND GLOWS (Derived from active palette!)
+   * -------------------------------------------------------------------------- */
+  --shadow-brand-glow: 0 6px 20px rgb(var(--palette-600) / 0.42);
+  --shadow-glass-dark: 0 12px 32px rgb(var(--palette-950) / 0.55);
+  --shadow-glass-light: 0 8px 24px rgb(var(--palette-800) / 0.08);
+
+  /* --------------------------------------------------------------------------
+   * 8. MOTION & ANIMATION TOKENS
+   * -------------------------------------------------------------------------- */
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 500ms;
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================================
+ * DARK MODE OVERRIDES (Automatically derived from active `--palette-*`)
+ * ============================================================================ */
+.dark {
+  --color-bg-canvas: var(--palette-950);
+  --color-bg-sidebar: var(--palette-900);
+  --color-bg-subtle: var(--palette-800);
+  --color-text-primary: var(--palette-50);
+  --color-text-secondary: var(--palette-200);
+  --color-brand-primary: var(--palette-600);
+  --color-brand-accent: var(--palette-400);
+  --color-border-default: var(--palette-400);
+
+  --glass-bg: var(--palette-800);
+  --glass-bg-opacity: 0.7;
+  --glass-elevated-bg: var(--palette-900);
+  --glass-elevated-opacity: 0.9;
+  --glass-border: var(--palette-400);
+  --glass-border-opacity: 0.3;
+  --glass-elevated-border-opacity: 0.4;
+  --glass-blur-card: 20px;
+  --glass-blur-elevated: 26px;
+}
+
+/* ============================================================================
+ * ONE-SWITCH CURATED PALETTE PRESETS (From User's 4 Original Palettes)
+ * ============================================================================ */
+
+/* Palette 2 — Nordic Slate (#111522, #1E263B, #303D59, #536684, #98A9C4, #DCE3EF) */
+:root[data-palette="nordic-slate"] {
+  --palette-50: 220 227 239;   /* #DCE3EF */
+  --palette-100: 201 212 230;
+  --palette-200: 152 169 196;  /* #98A9C4 */
+  --palette-300: 120 140 171;
+  --palette-400: 99 120 153;
+  --palette-500: 83 102 132;   /* #536684 */
+  --palette-600: 66 84 114;
+  --palette-700: 48 61 89;     /* #303D59 */
+  --palette-800: 30 38 59;     /* #1E263B */
+  --palette-900: 22 28 45;
+  --palette-950: 17 21 34;     /* #111522 */
+}
+
+/* Palette 3 — Emerald Sage (#051F20, #0B2B26, #163832, #235347, #8EB69B, #DAF1DE) */
+:root[data-palette="emerald-sage"] {
+  --palette-50: 218 241 222;   /* #DAF1DE */
+  --palette-100: 192 226 199;
+  --palette-200: 142 182 155;  /* #8EB69B */
+  --palette-300: 102 154 123;
+  --palette-400: 64 127 97;
+  --palette-500: 45 104 82;
+  --palette-600: 35 83 71;     /* #235347 */
+  --palette-700: 27 68 58;
+  --palette-800: 22 56 50;     /* #163832 */
+  --palette-900: 11 43 38;     /* #0B2B26 */
+  --palette-950: 5 31 32;      /* #051F20 */
+}
+
+/* Palette 4 — Obsidian Teal (#0F1115, #2A2F36, #4B5563, #4CA3AF, #D1D5DB, #F3F4F6) */
+:root[data-palette="obsidian-teal"] {
+  --palette-50: 243 244 246;   /* #F3F4F6 */
+  --palette-100: 229 231 235;
+  --palette-200: 209 213 219;  /* #D1D5DB */
+  --palette-300: 132 199 208;
+  --palette-400: 76 163 175;   /* #4CA3AF */
+  --palette-500: 58 143 156;
+  --palette-600: 44 122 135;
+  --palette-700: 75 85 99;     /* #4B5563 */
+  --palette-800: 42 47 54;     /* #2A2F36 */
+  --palette-900: 26 30 36;
+  --palette-950: 15 17 21;     /* #0F1115 */
+}

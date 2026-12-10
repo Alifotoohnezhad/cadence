@@ -1,6 +1,25 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+/**
+ * Shared dynamic palette scale bound 100% to CSS custom properties in
+ * `src/styles/theme.css`. Changing `--palette-*` in `theme.css` updates
+ * every Tailwind utility (including `/opacity` modifiers) across the entire app.
+ */
+const dynamicBrandScale = {
+  50: "rgb(var(--palette-50) / <alpha-value>)",
+  100: "rgb(var(--palette-100) / <alpha-value>)",
+  200: "rgb(var(--palette-200) / <alpha-value>)",
+  300: "rgb(var(--palette-300) / <alpha-value>)",
+  400: "rgb(var(--palette-400) / <alpha-value>)",
+  500: "rgb(var(--palette-500) / <alpha-value>)",
+  600: "rgb(var(--palette-600) / <alpha-value>)",
+  700: "rgb(var(--palette-700) / <alpha-value>)",
+  800: "rgb(var(--palette-800) / <alpha-value>)",
+  900: "rgb(var(--palette-900) / <alpha-value>)",
+  950: "rgb(var(--palette-950) / <alpha-value>)",
+};
+
 const config: Config = {
   darkMode: ["class"],
   content: [
@@ -11,23 +30,13 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-inter)", "var(--font-vazirmatn)", "system-ui", "sans-serif"],
-        fa: ["var(--font-vazirmatn)", "var(--font-inter)", "system-ui", "sans-serif"],
+        sans: ["var(--font-en)", "var(--font-fa)", "system-ui", "sans-serif"],
+        fa: ["var(--font-fa)", "var(--font-en)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       colors: {
-        amethyst: {
-          50: "#F2E9FF",
-          100: "#E7D8FF",
-          200: "#D1B8FF",
-          300: "#B996F5",
-          400: "#9D71E8",
-          500: "#834EE0",
-          600: "#6A2FC8",
-          700: "#3B1E78",
-          800: "#25134D",
-          900: "#140C33",
-          950: "#0B0720",
-        },
+        amethyst: dynamicBrandScale,
+        brand: dynamicBrandScale,
         background: "rgb(var(--color-bg-canvas) / <alpha-value>)",
         sidebar: "rgb(var(--color-bg-sidebar) / <alpha-value>)",
         foreground: "rgb(var(--color-text-primary) / <alpha-value>)",
@@ -38,26 +47,27 @@ const config: Config = {
         primary: {
           DEFAULT: "rgb(var(--color-brand-primary) / <alpha-value>)",
           accent: "rgb(var(--color-brand-accent) / <alpha-value>)",
-          foreground: "#FFFFFF",
+          foreground: "rgb(var(--color-brand-foreground) / <alpha-value>)",
         },
         border: "rgb(var(--color-border-default) / <alpha-value>)",
         status: {
-          success: "#22C55E",
-          warning: "#F59E0B",
-          error: "#EF4444",
-          info: "#3B82F6",
+          success: "rgb(var(--color-status-success) / <alpha-value>)",
+          warning: "rgb(var(--color-status-warning) / <alpha-value>)",
+          error: "rgb(var(--color-status-error) / <alpha-value>)",
+          info: "rgb(var(--color-status-info) / <alpha-value>)",
         },
       },
       borderRadius: {
-        xl: "16px",
-        lg: "12px",
-        md: "8px",
-        sm: "6px",
+        xl: "var(--radius-xl)",
+        lg: "var(--radius-lg)",
+        md: "var(--radius-md)",
+        sm: "var(--radius-sm)",
       },
       boxShadow: {
-        "amethyst-glow": "0 6px 20px rgba(106, 47, 200, 0.42)",
-        "glass-dark": "0 12px 32px rgba(7, 4, 20, 0.45)",
-        "glass-light": "0 8px 24px rgba(37, 19, 77, 0.08)",
+        "amethyst-glow": "var(--shadow-brand-glow)",
+        "brand-glow": "var(--shadow-brand-glow)",
+        "glass-dark": "var(--shadow-glass-dark)",
+        "glass-light": "var(--shadow-glass-light)",
       },
     },
   },

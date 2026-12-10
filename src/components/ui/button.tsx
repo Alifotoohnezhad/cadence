@@ -4,23 +4,23 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amethyst-400 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-semibold transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amethyst-400 disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         primary:
-          "bg-amethyst-600 text-white shadow-amethyst-glow hover:bg-amethyst-500 border border-amethyst-400/40",
+          "bg-amethyst-600 text-white shadow-amethyst-glow hover:bg-amethyst-500 hover:-translate-y-0.5 border border-amethyst-400/40",
         glass:
-          "glass-card text-foreground hover:bg-amethyst-100/60 dark:hover:bg-amethyst-700/60",
+          "glass-card rounded-[10px] text-foreground hover:bg-amethyst-100/70 hover:-translate-y-0.5 dark:hover:bg-amethyst-700/65",
         ghost:
           "text-muted-foreground hover:bg-amethyst-600/15 hover:text-foreground",
         danger:
           "bg-status-error/20 text-red-400 border border-status-error/50 hover:bg-status-error/30",
       },
       size: {
-        sm: "h-8 px-3 text-xs",
-        md: "h-10 px-4 py-2",
-        lg: "h-11 px-6 text-base",
+        sm: "h-9 px-3.5 text-xs",
+        md: "h-10 px-4 text-sm",
+        lg: "h-12 px-6 text-sm",
         icon: "h-9 w-9",
       },
     },
