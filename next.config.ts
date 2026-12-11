@@ -41,4 +41,22 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withNextIntl(nextConfig);
+/**
+ * next-intl v3 attaches its request-config alias under `experimental.turbo`,
+ * which Next.js 15.5+ deprecated in favor of top-level `turbopack`.
+ * Lift it cleanly so `next dev --turbopack` runs with zero deprecation warnings.
+ */
+const resolvedConfig = withNextIntl(nextConfig) as NextConfig & {
+  experimental?: Record<string, unknown> & { turbo?: Record<string, unknown> };
+  turbopack?: Record<string, unknown>;
+};
+
+if (resolvedConfig.experimental?.turbo) {
+  resolvedConfig.turbopack = {
+    ...resolvedConfig.experimental.turbo,
+    ...resolvedConfig.turbopack,
+  };
+  delete resolvedConfig.experimental.turbo;
+}
+
+export default resolvedConfig;
