@@ -88,6 +88,22 @@ export async function POST(request: Request, context: RouteContext) {
       throw new AppError("WORKSPACE_NOT_FOUND", "Workspace no longer exists.", 404);
     }
 
+    // Atomically claim single-use invitation to prevent concurrent double-accept race conditions
+    const claimed = await InvitationModel.findOneAndUpdate(
+      {
+        _id: invitation._id,
+        revokedAt: null,
+        acceptedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { acceptedAt: new Date() } },
+      { new: true }
+    );
+
+    if (!claimed) {
+      throw new AppError("INVITATION_UNAVAILABLE", "This invitation has already been used.", 409);
+    }
+
     await MembershipModel.findOneAndUpdate(
       { workspaceId: workspace._id, userId: user.id },
       {
@@ -101,9 +117,6 @@ export async function POST(request: Request, context: RouteContext) {
       },
       { upsert: true }
     );
-
-    invitation.acceptedAt = new Date();
-    await invitation.save();
 
     await ActivityLogModel.create({
       workspaceId: workspace._id,

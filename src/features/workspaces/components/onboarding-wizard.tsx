@@ -18,7 +18,6 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CadenceLogo } from "@/components/ui/cadence-logo";
@@ -27,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { slugifyWorkspaceName } from "@/features/workspaces/validations/workspace.schema";
+import { useNotify } from "@/lib/notifications/use-notify";
 import { cn } from "@/lib/utils";
 
 type InvitableRole = "admin" | "manager" | "member" | "guest";
@@ -69,6 +69,9 @@ const ROLE_OPTIONS: Array<{
 export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWizardProps) {
   const t = useTranslations("onboarding");
   const tCommon = useTranslations("common");
+  const tRoles = useTranslations("roles");
+  const tPriority = useTranslations("priorities");
+  const notify = useNotify();
   const router = useRouter();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -109,7 +112,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
     setStep1Error(null);
 
     if (workspaceName.trim().length < 2) {
-      setStep1Error("Workspace name must be at least 2 characters.");
+      setStep1Error(t("wsNameTooShort"));
       return;
     }
 
@@ -127,21 +130,20 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
       const payload = (await response.json()) as {
         success: boolean;
         data?: { workspace: CreatedWorkspaceState };
-        error?: { message?: string };
+        error?: { code?: string; message?: string };
       };
 
       if (!response.ok || !payload.success || !payload.data?.workspace) {
-        const msg = payload.error?.message ?? "Unable to create workspace.";
-        setStep1Error(msg);
-        toast.error(msg);
+        setStep1Error(payload.error?.message ?? t("wsNameTooShort"));
+        notify.apiError(payload.error, "workspaceUpdateFailed");
         return;
       }
 
       setCreatedWorkspace(payload.data.workspace);
-      toast.success(`Workspace "${payload.data.workspace.name}" created!`);
+      notify.success("workspaceCreated", { name: payload.data.workspace.name });
       setStep(2);
     } catch {
-      toast.error("Network error while creating workspace.");
+      notify.error("genericError");
     } finally {
       setSubmitting(false);
     }
@@ -158,12 +160,12 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
 
     const emailTrimmed = inviteEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
-      setInviteError("Please enter a valid teammate email address.");
+      setInviteError(t("invalidEmail"));
       return;
     }
 
     if (invitedList.some((m) => m.email === emailTrimmed)) {
-      setInviteError("This email has already been invited.");
+      setInviteError(t("alreadyInvited"));
       return;
     }
 
@@ -184,13 +186,12 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
 
       const payload = (await response.json()) as {
         success: boolean;
-        error?: { message?: string };
+        error?: { code?: string; message?: string };
       };
 
       if (!response.ok || !payload.success) {
-        const msg = payload.error?.message ?? "Could not send invitation.";
-        setInviteError(msg);
-        toast.error(msg);
+        setInviteError(payload.error?.message ?? t("invalidEmail"));
+        notify.apiError(payload.error, "inviteSendFailed");
         return;
       }
 
@@ -204,9 +205,9 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
       ]);
       setInviteEmail("");
       setCanCreateAndAssignTasks(false);
-      toast.success(`Invitation created for ${emailTrimmed}`);
+      notify.success("inviteLinkCreated", { email: emailTrimmed });
     } catch {
-      toast.error("Network error while sending invitation.");
+      notify.error("genericError");
     } finally {
       setSubmitting(false);
     }
@@ -222,7 +223,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
     }
 
     if (projectName.trim().length < 2) {
-      setStep3Error("Project name must be at least 2 characters.");
+      setStep3Error(t("projNameTooShort"));
       return;
     }
 
@@ -240,21 +241,20 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
 
       const payload = (await response.json()) as {
         success: boolean;
-        error?: { message?: string };
+        error?: { code?: string; message?: string };
       };
 
       if (!response.ok || !payload.success) {
-        const msg = payload.error?.message ?? "Could not create project.";
-        setStep3Error(msg);
-        toast.error(msg);
+        setStep3Error(payload.error?.message ?? t("projNameTooShort"));
+        notify.apiError(payload.error, "projectCreateFailed");
         return;
       }
 
-      toast.success("Your workspace is ready!");
+      notify.success("projectCreated", { name: projectName.trim() });
       router.push(`/app/${createdWorkspace.slug}`);
       router.refresh();
     } catch {
-      toast.error("Network error while creating project.");
+      notify.error("genericError");
     } finally {
       setSubmitting(false);
     }
@@ -298,8 +298,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
             <div className="flex items-center gap-2.5 text-sm">
               <Sparkles className="h-4 w-4 text-amethyst-400" />
               <span className="text-muted-foreground">
-                Welcome back, <strong className="text-foreground">{userName}</strong>. Jump to an
-                existing workspace:
+                {t("welcomeBack", { name: userName })}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -371,7 +370,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
               <div className="space-y-1.5">
                 <Badge variant="amethyst">
                   <Building2 className="h-3.5 w-3.5" />
-                  Step 1 · Multi-Tenant Workspace
+                  {t("step1Badge")}
                 </Badge>
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   {t("s1Title")}
@@ -440,7 +439,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
               <div className="space-y-1.5">
                 <Badge variant="info">
                   <Users className="h-3.5 w-3.5" />
-                  Step 2 · RBAC Team Invitations
+                  {t("step2Badge")}
                 </Badge>
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   {t("s2Title")}
@@ -483,7 +482,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
                               : "border-border/50 bg-white/40 text-muted-foreground hover:border-amethyst-400/50 dark:bg-amethyst-900/50"
                           )}
                         >
-                          {opt.labelEn}
+                          {tRoles(opt.value)}
                         </button>
                       );
                     })}
@@ -514,7 +513,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
                   ) : (
                     <UserPlus className="h-4 w-4" />
                   )}
-                  <span>Send Invite Link</span>
+                  <span>{t("sendInviteBtn")}</span>
                 </Button>
               </form>
 
@@ -522,7 +521,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
               {invitedList.length > 0 ? (
                 <div className="space-y-2 rounded-lg border border-border/40 bg-amethyst-500/5 p-3">
                   <p className="text-xs font-semibold text-muted-foreground">
-                    Invited ({invitedList.length})
+                    {t("invitedCount", { count: invitedList.length })}
                   </p>
                   <ul className="space-y-1.5">
                     {invitedList.map((item) => (
@@ -564,7 +563,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
               <div className="space-y-1.5">
                 <Badge variant="success">
                   <FolderKanban className="h-3.5 w-3.5" />
-                  Step 3 · Kanban & Approval Workflow
+                  {t("step3Badge")}
                 </Badge>
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   {t("s3Title")}
@@ -590,7 +589,7 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
                 {/* Priority Selector */}
                 <div className="space-y-2">
                   <span className="block text-xs font-semibold text-foreground/90">
-                    Default Priority
+                    {t("defaultPriority")}
                   </span>
                   <div className="grid grid-cols-4 gap-2">
                     {(["low", "medium", "high", "urgent"] as const).map((level) => (
@@ -599,13 +598,13 @@ export function OnboardingWizard({ userName, existingWorkspaces }: OnboardingWiz
                         type="button"
                         onClick={() => setProjectPriority(level)}
                         className={cn(
-                          "rounded-lg border px-2.5 py-2 text-xs font-semibold capitalize transition-all",
+                          "rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all",
                           projectPriority === level
                             ? "border-amethyst-400 bg-amethyst-600/20 text-foreground"
                             : "border-border/50 bg-white/40 text-muted-foreground hover:border-amethyst-400/50 dark:bg-amethyst-900/50"
                         )}
                       >
-                        {level}
+                        {tPriority(level)}
                       </button>
                     ))}
                   </div>

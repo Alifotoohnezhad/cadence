@@ -16,7 +16,6 @@ const nextConfig: NextConfig = {
       "date-fns",
       "date-fns-jalali",
       "@dnd-kit/core",
-      "@dnd-kit/sortable",
       "cmdk",
       "sonner",
     ],

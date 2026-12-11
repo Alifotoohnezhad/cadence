@@ -18,11 +18,22 @@ export default getRequestConfig(async () => {
   const rawLocale = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
   const locale: LocaleCode = isValidLocale(rawLocale) ? rawLocale : "en";
 
-  const messages = (await import(`../../messages/${locale}.json`))
+  const primaryMessages = (await import(`../../messages/${locale}.json`))
     .default as AbstractIntlMessages;
+
+  // Fallback dictionary ensures missing keys never break UI rendering
+  const fallbackMessages =
+    locale === "en"
+      ? primaryMessages
+      : ((await import("../../messages/en.json")).default as AbstractIntlMessages);
 
   return {
     locale,
-    messages,
+    messages: primaryMessages,
+    getMessageFallback({ namespace, key }) {
+      const ns = namespace ? (fallbackMessages[namespace] as Record<string, unknown> | undefined) : undefined;
+      const val = ns && typeof ns[key] === "string" ? ns[key] : undefined;
+      return val ?? `${namespace ? `${namespace}.` : ""}${key}`;
+    },
   };
 });

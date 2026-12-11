@@ -79,7 +79,8 @@ export const updateMemberRoleSchema = z.object({
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   preferredLocale: z.enum(["en", "fa"]).optional(),
-  preferredTheme: z.enum(["dark", "light"]).optional(),
+  preferredTheme: z.enum(["dark", "light", "system"]).optional(),
+  emailNotificationsEnabled: z.boolean().optional(),
 });
 
 export const changePasswordSchema = z.object({

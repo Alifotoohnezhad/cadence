@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Check,
   Copy,
@@ -14,12 +13,19 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import {
+  useInviteMemberMutation,
+  useRemoveMemberMutation,
+  useRevokeInvitationMutation,
+  useUpdateMemberMutation,
+} from "@/store/api/cadence.api";
+import { useAppSelector } from "@/store/hooks";
 import type { CustomRolePermissions, WorkspaceRole } from "@/types/domain";
 
 export interface MemberRowDTO {
@@ -66,34 +72,56 @@ export function MembersRbacPanel({
   initialInvitations,
   initialAuditLogs,
 }: MembersRbacPanelProps) {
-  const router = useRouter();
+  const locale = useLocale();
+  const notify = useNotify();
   const t = useTranslations("members");
   const tRoles = useTranslations("roles");
   const tCommon = useTranslations("common");
+  const tConfirm = useTranslations("confirm");
+
+  // Subscribe to Redux live user name so `(You)` row reflects profile edits instantaneously
+  const liveCurrentUserName = useAppSelector((s) => (s.user.hydrated ? s.user.name : null));
+
+  const [updateMember] = useUpdateMemberMutation();
+  const [removeMember, { isLoading: removingMember }] = useRemoveMemberMutation();
+  const [inviteMember, { isLoading: sending }] = useInviteMemberMutation();
+  const [revokeInvitation] = useRevokeInvitationMutation();
+
   const [members, setMembers] = useState<MemberRowDTO[]>(initialMembers);
   const [invitations, setInvitations] = useState<PendingInviteDTO[]>(initialInvitations);
+  const [memberToRemove, setMemberToRemove] = useState<MemberRowDTO | null>(null);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, "owner">>("member");
   const [canAssignOverride, setCanAssignOverride] = useState(false);
   const [canApproveOverride, setCanApproveOverride] = useState(false);
-  const [sending, setSending] = useState(false);
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
-  const [inviteDeliveryNote, setInviteDeliveryNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function handleRoleOrOverrideUpdate(
     member: MemberRowDTO,
     patch: { role?: Exclude<WorkspaceRole, "owner">; customPermissions?: CustomRolePermissions }
   ) {
+    const previous = members;
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.membershipId === member.membershipId
+          ? {
+              ...m,
+              role: patch.role ?? m.role,
+              customPermissions: patch.customPermissions ?? m.customPermissions,
+            }
+          : m
+      )
+    );
+
     try {
-      const res = await apiFetch<{
-        member: { role: WorkspaceRole; customPermissions: CustomRolePermissions };
-      }>(`/api/workspaces/${workspaceId}/members/${member.membershipId}`, {
-        method: "PATCH",
-        body: JSON.stringify(patch),
-      });
+      const res = await updateMember({
+        workspaceId,
+        membershipId: member.membershipId,
+        ...patch,
+      }).unwrap();
 
       setMembers((prev) =>
         prev.map((m) =>
@@ -102,57 +130,46 @@ export function MembersRbacPanel({
             : m
         )
       );
-      toast.success(`Updated permissions for ${member.name}`);
-      router.refresh();
+      notify.success("memberUpdated", { name: member.name });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update member.");
+      setMembers(previous);
+      notify.apiError(error, "memberUpdateFailed");
     }
   }
 
-  async function handleRemoveMember(member: MemberRowDTO) {
-    if (!confirm(`Remove ${member.name} from this workspace? Their access stops immediately.`)) {
-      return;
-    }
+  async function handleConfirmRemoveMember() {
+    if (!memberToRemove) return;
+    const target = memberToRemove;
+    const previous = members;
+    setMembers((prev) => prev.filter((m) => m.membershipId !== target.membershipId));
+
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/members/${member.membershipId}`, {
-        method: "DELETE",
-      });
-      setMembers((prev) => prev.filter((m) => m.membershipId !== member.membershipId));
-      toast.success(`${member.name} removed from workspace.`);
-      router.refresh();
+      await removeMember({ workspaceId, membershipId: target.membershipId }).unwrap();
+      setMemberToRemove(null);
+      notify.success("memberRemoved", { name: target.name });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not remove member.");
+      setMembers(previous);
+      notify.apiError(error, "memberRemoveFailed");
     }
   }
 
   async function handleSendInvite(e: React.FormEvent) {
     e.preventDefault();
-    setSending(true);
     setGeneratedLink(null);
-    setInviteDeliveryNote(null);
     try {
-      const res = await apiFetch<{
-        id: string;
-        email: string;
-        role: Exclude<WorkspaceRole, "owner">;
-        expiresAt: string;
-        invitePath: string;
-        emailSent?: boolean;
-      }>(`/api/workspaces/${workspaceId}/invitations`, {
-        method: "POST",
-        body: JSON.stringify({
-          email: inviteEmail.trim().toLowerCase(),
-          role: inviteRole,
-          customPermissions:
-            inviteRole === "member"
-              ? {
-                  canCreateAndAssignTasks: canAssignOverride,
-                  canApproveTasks: canApproveOverride,
-                  canCreateProjects: false,
-                }
-              : undefined,
-        }),
-      });
+      const res = await inviteMember({
+        workspaceId,
+        email: inviteEmail.trim().toLowerCase(),
+        role: inviteRole,
+        customPermissions:
+          inviteRole === "member"
+            ? {
+                canCreateAndAssignTasks: canAssignOverride,
+                canApproveTasks: canApproveOverride,
+                canCreateProjects: false,
+              }
+            : undefined,
+      }).unwrap();
 
       setInvitations((prev) => [
         { id: res.id, email: res.email, role: res.role, expiresAt: res.expiresAt },
@@ -161,34 +178,27 @@ export function MembersRbacPanel({
       const fullUrl =
         typeof window !== "undefined" ? `${window.location.origin}${res.invitePath}` : res.invitePath;
       setGeneratedLink(fullUrl);
-      setInviteDeliveryNote(
-        res.emailSent
-          ? t("emailSentNotice", { email: res.email })
-          : t("emailManualNotice")
-      );
       setInviteEmail("");
-      toast.success(
-        res.emailSent
-          ? t("emailSentNotice", { email: res.email })
-          : `48-hour invite link generated for ${res.email}`
-      );
-      router.refresh();
+
+      if (res.emailSent) {
+        notify.success("inviteSentEmail", { email: res.email });
+      } else {
+        notify.success("inviteLinkCreated", { email: res.email });
+      }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not send invitation.");
-    } finally {
-      setSending(false);
+      notify.apiError(error, "inviteSendFailed");
     }
   }
 
   async function handleRevokeInvite(inv: PendingInviteDTO) {
+    const previous = invitations;
+    setInvitations((prev) => prev.filter((i) => i.id !== inv.id));
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/invitations/${inv.id}`, {
-        method: "DELETE",
-      });
-      setInvitations((prev) => prev.filter((i) => i.id !== inv.id));
-      toast.success(`Revoked invitation for ${inv.email}`);
+      await revokeInvitation({ workspaceId, invitationId: inv.id }).unwrap();
+      notify.success("inviteRevoked", { email: inv.email });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not revoke invite.");
+      setInvitations(previous);
+      notify.apiError(error, "inviteRevokeFailed");
     }
   }
 
@@ -196,9 +206,11 @@ export function MembersRbacPanel({
     if (!generatedLink) return;
     await navigator.clipboard.writeText(generatedLink);
     setCopied(true);
-    toast.success("Invite link copied!");
+    notify.success("inviteLinkCopied");
     setTimeout(() => setCopied(false), 2000);
   }
+
+  const dateLocale = locale === "fa" ? "fa-IR" : "en-US";
 
   return (
     <div className="space-y-8 animate-fade-up">
@@ -243,11 +255,12 @@ export function MembersRbacPanel({
             {members.map((m) => {
               const isOwner = m.role === "owner";
               const isSelf = m.userId === currentUserId;
+              const displayName = isSelf && liveCurrentUserName ? liveCurrentUserName : m.name;
               return (
                 <tr key={m.membershipId} className="hover:bg-amethyst-600/5">
                   <td className="px-5 py-3.5">
                     <p className="font-semibold text-foreground">
-                      {m.name}{" "}
+                      {displayName}{" "}
                       {isSelf ? (
                         <span className="text-xs text-amethyst-400">({tCommon("you")})</span>
                       ) : null}
@@ -260,7 +273,7 @@ export function MembersRbacPanel({
                   <td className="px-5 py-3.5">
                     {canManageMembers && !isOwner ? (
                       <select
-                        aria-label={m.name}
+                        aria-label={displayName}
                         value={m.role}
                         onChange={(e) =>
                           handleRoleOrOverrideUpdate(m, {
@@ -352,8 +365,8 @@ export function MembersRbacPanel({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Remove ${m.name}`}
-                          onClick={() => handleRemoveMember(m)}
+                          aria-label={tConfirm("removeMemberConfirm")}
+                          onClick={() => setMemberToRemove(m)}
                         >
                           <Trash2 className="h-4 w-4 text-red-400" />
                         </Button>
@@ -382,7 +395,7 @@ export function MembersRbacPanel({
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {t("colRole")}: {tRoles(inv.role)} · {t("expires")}{" "}
-                    {new Date(inv.expiresAt).toLocaleString()}
+                    {new Date(inv.expiresAt).toLocaleString(dateLocale)}
                   </p>
                 </div>
                 <Button variant="danger" size="sm" onClick={() => handleRevokeInvite(inv)}>
@@ -413,7 +426,7 @@ export function MembersRbacPanel({
                   <span className="text-muted-foreground">({log.entityType})</span>
                 </div>
                 <span className="text-muted-foreground">
-                  {new Date(log.createdAt).toLocaleString()}
+                  {new Date(log.createdAt).toLocaleString(dateLocale)}
                 </span>
               </li>
             ))}
@@ -421,7 +434,7 @@ export function MembersRbacPanel({
         </GlassCard>
       ) : null}
 
-      {/* Invite Modal */}
+      {/* Invite Modal — Clean UI with zero technical RESEND_API_KEY / .env.local notices */}
       {inviteOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
@@ -505,19 +518,27 @@ export function MembersRbacPanel({
             </form>
 
             {generatedLink ? (
-              <div className="space-y-2 rounded-xl border border-status-success/40 bg-status-success/10 p-3">
-                <p className="text-xs font-semibold text-emerald-400">
-                  {inviteDeliveryNote ?? t("inviteReady")}
-                </p>
+              <div className="rounded-xl border border-status-success/40 bg-status-success/10 p-3">
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
                     dir="ltr"
+                    aria-label={t("inviteReady")}
                     value={generatedLink}
                     className="h-9 flex-1 rounded-lg border border-border/40 bg-background/80 px-2.5 font-mono text-[11px] text-foreground"
                   />
-                  <Button type="button" variant="glass" size="icon" onClick={copyLink}>
-                    {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  <Button
+                    type="button"
+                    variant="glass"
+                    size="icon"
+                    aria-label={t("inviteReady")}
+                    onClick={copyLink}
+                  >
+                    {copied ? (
+                      <Check className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
                   </Button>
                 </div>
               </div>
@@ -525,6 +546,17 @@ export function MembersRbacPanel({
           </GlassCard>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={memberToRemove !== null}
+        title={tConfirm("removeMemberTitle")}
+        description={tConfirm("removeMemberDesc", { name: memberToRemove?.name ?? "" })}
+        confirmLabel={tConfirm("removeMemberConfirm")}
+        cancelLabel={tCommon("cancel")}
+        busy={removingMember}
+        onConfirm={handleConfirmRemoveMember}
+        onCancel={() => setMemberToRemove(null)}
+      />
     </div>
   );
 }

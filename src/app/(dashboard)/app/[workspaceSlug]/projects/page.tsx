@@ -8,10 +8,11 @@ import { ProjectModel } from "@/models/Project.model";
 import { TaskModel } from "@/models/Task.model";
 import { ProjectsManager } from "@/features/projects/components/projects-manager";
 
-export const metadata: Metadata = {
-  title: "Projects",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("projects");
+}
 
 interface ProjectsPageProps {
   params: Promise<{ workspaceSlug: string }>;

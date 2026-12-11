@@ -5,10 +5,11 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { NotificationModel } from "@/models/Notification.model";
 import { InboxCenter } from "@/features/notifications/components/inbox-center";
 
-export const metadata: Metadata = {
-  title: "Inbox & Notifications",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("inbox");
+}
 
 interface InboxPageProps {
   params: Promise<{ workspaceSlug: string }>;

@@ -188,10 +188,19 @@ export function extractBearerToken(authorizationHeader: string | null): string |
   return match?.[1]?.trim() || null;
 }
 
+export function shouldUseSecureCookies(): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  const appUrl = (process.env.AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "").trim();
+  if (appUrl.startsWith("http://localhost") || appUrl.startsWith("http://127.0.0.1")) {
+    return false;
+  }
+  return true;
+}
+
 export function getAccessCookieOptions(maxAge = ACCESS_TOKEN_TTL_SECONDS) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookies(),
     sameSite: "lax" as const,
     path: "/",
     maxAge,
@@ -201,7 +210,7 @@ export function getAccessCookieOptions(maxAge = ACCESS_TOKEN_TTL_SECONDS) {
 export function getRefreshCookieOptions(maxAge = REFRESH_TOKEN_TTL_SECONDS) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookies(),
     sameSite: "lax" as const,
     path: "/api/auth",
     maxAge,

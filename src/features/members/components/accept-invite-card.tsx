@@ -3,19 +3,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { CheckCircle2, Loader2, ShieldAlert, UserPlus } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CadenceLogo } from "@/components/ui/cadence-logo";
 import { GlassCard } from "@/components/ui/glass-card";
 import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import type { WorkspaceRole } from "@/types/domain";
 
 interface InviteInfo {
   workspaceName: string;
   workspaceSlug: string;
   invitedEmail: string;
-  role: string;
+  role: WorkspaceRole;
   expiresAt: string;
 }
 
@@ -27,6 +29,10 @@ export function AcceptInviteCard({
   isAuthenticated: boolean;
 }) {
   const router = useRouter();
+  const notify = useNotify();
+  const t = useTranslations("invite");
+  const tAuth = useTranslations("auth");
+  const tRoles = useTranslations("roles");
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
   const [info, setInfo] = useState<InviteInfo | null>(null);
@@ -37,14 +43,14 @@ export function AcceptInviteCard({
       .then((res) => res.json())
       .then((payload: { success: boolean; data?: InviteInfo; error?: { message: string } }) => {
         if (!payload.success || !payload.data) {
-          setError(payload.error?.message ?? "Invitation is invalid or expired.");
+          setError(t("invalidOrExpired"));
         } else {
           setInfo(payload.data);
         }
       })
-      .catch(() => setError("Unable to verify invitation link."))
+      .catch(() => setError(t("verifyFailed")))
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [token, t]);
 
   async function handleAccept() {
     setAccepting(true);
@@ -53,11 +59,11 @@ export function AcceptInviteCard({
         `/api/invitations/${encodeURIComponent(token)}/accept`,
         { method: "POST" }
       );
-      toast.success("Invitation accepted! Welcome to the workspace.");
+      notify.success("inviteAccepted");
       router.push(`/app/${res.workspaceSlug}`);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not accept invitation.");
+      notify.apiError(err, "inviteAcceptFailed");
     } finally {
       setAccepting(false);
     }
@@ -77,10 +83,10 @@ export function AcceptInviteCard({
         ) : error || !info ? (
           <>
             <ShieldAlert className="mx-auto h-10 w-10 text-red-400" />
-            <h1 className="text-xl font-bold text-foreground">Invitation Unavailable</h1>
+            <h1 className="text-xl font-bold text-foreground">{t("unavailableTitle")}</h1>
             <p className="text-sm text-muted-foreground">{error}</p>
             <Button variant="glass" asChild>
-              <Link href="/">Back to Home</Link>
+              <Link href="/">{t("backHome")}</Link>
             </Button>
           </>
         ) : (
@@ -90,15 +96,15 @@ export function AcceptInviteCard({
             </div>
             <div className="space-y-1.5">
               <h1 className="text-xl font-bold text-foreground">
-                Join {info.workspaceName}
+                {t("joinTitle", { workspace: info.workspaceName })}
               </h1>
               <p className="text-xs text-muted-foreground">
-                Invited email: <strong dir="ltr">{info.invitedEmail}</strong>
+                {t("invitedEmailLabel")} <strong dir="ltr">{info.invitedEmail}</strong>
               </p>
             </div>
             <div className="flex justify-center">
-              <Badge variant="amethyst" className="uppercase">
-                Role: {info.role}
+              <Badge variant="amethyst">
+                {t("roleBadge", { role: tRoles(info.role) })}
               </Badge>
             </div>
 
@@ -109,19 +115,19 @@ export function AcceptInviteCard({
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
                 )}
-                <span>Accept & Enter Workspace</span>
+                <span>{t("acceptBtn")}</span>
               </Button>
             ) : (
               <div className="space-y-2.5 pt-2">
                 <p className="text-xs text-muted-foreground">
-                  Sign in or register with <strong dir="ltr">{info.invitedEmail}</strong> to accept.
+                  {t("signInPrompt", { email: info.invitedEmail })}
                 </p>
                 <div className="flex gap-2">
                   <Button variant="glass" className="flex-1" asChild>
-                    <Link href="/login">Sign In</Link>
+                    <Link href="/login">{tAuth("signInCta")}</Link>
                   </Button>
                   <Button className="flex-1" asChild>
-                    <Link href="/register">Create Account</Link>
+                    <Link href="/register">{tAuth("signUpCta")}</Link>
                   </Button>
                 </div>
               </div>

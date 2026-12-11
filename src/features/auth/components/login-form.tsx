@@ -8,15 +8,17 @@ import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Lock, Mail } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OAuthButtons } from "@/features/auth/components/oauth-buttons";
 import { DemoLoginButton } from "@/features/auth/components/demo-login-button";
 import { loginSchema, type LoginInput } from "@/features/auth/validations/auth.schema";
+import { useNotify } from "@/lib/notifications/use-notify";
 
 export function LoginForm() {
   const t = useTranslations("auth");
+  const tToasts = useTranslations("toasts");
+  const notify = useNotify();
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -38,13 +40,13 @@ export function LoginForm() {
     });
 
     if (result?.error) {
-      setFormError("Invalid email or password. Please check your credentials and try again.");
-      toast.error("Invalid email or password");
+      setFormError(tToasts("loginInvalidCredentials"));
+      notify.error("loginInvalidCredentials");
       return;
     }
 
     await fetch("/api/auth/token/issue", { method: "POST", credentials: "include" }).catch(() => null);
-    toast.success("Welcome back to Cadence!");
+    notify.success("loginSuccess");
     router.push("/app");
     router.refresh();
   };

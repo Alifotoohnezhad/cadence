@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { ShieldAlert } from "lucide-react";
 import { AppError } from "@/lib/api/response";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
@@ -7,6 +8,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { MembershipModel } from "@/models/Membership.model";
 import { NotificationModel } from "@/models/Notification.model";
 import { TaskModel } from "@/models/Task.model";
+import { UserModel } from "@/models/User.model";
 import "@/models/Workspace.model";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -36,11 +38,9 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
   try {
     access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
   } catch (error) {
+    const tErrors = await getTranslations("errors");
+    const tCommon = await getTranslations("common");
     const status = error instanceof AppError ? error.statusCode : 403;
-    const message =
-      error instanceof AppError
-        ? error.message
-        : "You do not have permission to access this workspace.";
 
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
@@ -49,15 +49,17 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
             <ShieldAlert className="h-6 w-6" />
           </div>
           <h1 className="text-xl font-bold text-foreground">
-            {status === 404 ? "Workspace Not Found" : "Access Denied"}
+            {status === 404 ? tErrors("workspaceNotFoundTitle") : tErrors("accessDeniedTitle")}
           </h1>
-          <p className="text-sm text-muted-foreground">{message}</p>
+          <p className="text-sm text-muted-foreground">
+            {status === 404 ? tErrors("workspaceNotFoundDesc") : tErrors("accessDeniedDesc")}
+          </p>
           <div className="flex justify-center gap-2 pt-2">
             <Button variant="glass" asChild>
-              <Link href="/app">My Workspaces</Link>
+              <Link href="/app">{tErrors("myWorkspaces")}</Link>
             </Button>
             <Button asChild>
-              <Link href="/onboarding">Create Workspace</Link>
+              <Link href="/onboarding">{tCommon("createWorkspace")}</Link>
             </Button>
           </div>
         </GlassCard>
@@ -67,9 +69,12 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
 
   await connectToDatabase();
 
-  // Single parallel batch (eliminates sequential WorkspaceModel.find waterfall!)
-  const [membershipsWithWorkspace, pendingApprovalsCount, unreadNotificationsCount] =
+  // Single parallel batch fetching live DB user profile (never stale Auth.js JWT name!)
+  const [liveUser, membershipsWithWorkspace, pendingApprovalsCount, unreadNotificationsCount] =
     await Promise.all([
+      UserModel.findById(session.user.id)
+        .select("name email image preferredLocale preferredTheme emailNotificationsEnabled")
+        .lean(),
       MembershipModel.find({ userId: session.user.id })
         .select("workspaceId role")
         .populate<{ workspaceId: PopulatedWorkspaceRef | null }>(
@@ -105,9 +110,14 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
       workspaceId={access.workspaceId}
       workspaceSlug={access.workspaceSlug}
       workspaceName={access.workspaceName}
+      userId={session.user.id}
       userRole={access.role}
-      userName={session.user.name ?? "Cadence User"}
-      userEmail={session.user.email ?? ""}
+      userName={liveUser?.name ?? session.user.name ?? "Cadence User"}
+      userEmail={liveUser?.email ?? session.user.email ?? ""}
+      userImage={liveUser?.image ?? session.user.image ?? null}
+      preferredLocale={liveUser?.preferredLocale ?? "en"}
+      preferredTheme={liveUser?.preferredTheme ?? "dark"}
+      emailNotificationsEnabled={liveUser?.emailNotificationsEnabled ?? true}
       workspaces={workspaces}
       pendingApprovalsCount={pendingApprovalsCount}
       unreadNotificationsCount={unreadNotificationsCount}

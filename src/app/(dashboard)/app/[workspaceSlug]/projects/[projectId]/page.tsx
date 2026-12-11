@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import mongoose from "mongoose";
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
@@ -10,10 +11,43 @@ import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import { KanbanBoard } from "@/features/kanban/components/kanban-board";
 
-export const metadata: Metadata = {
-  title: "Project Kanban Board",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ workspaceSlug: string; projectId: string }>;
+}): Promise<Metadata> {
+  const tMeta = await getTranslations("meta");
+  const session = await getCachedSession();
+  if (!session?.user?.id) {
+    return { title: tMeta("projects"), robots: { index: false, follow: false } };
+  }
+  const { workspaceSlug, projectId } = await params;
+  if (mongoose.Types.ObjectId.isValid(projectId)) {
+    try {
+      const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
+      await connectToDatabase();
+      const project = await ProjectModel.findOne({
+        _id: projectId,
+        workspaceId: access.workspaceId,
+        deletedAt: null,
+      })
+        .select("name")
+        .lean();
+      if (project?.name) {
+        return {
+          title: tMeta("projectBoard", { name: project.name }),
+          robots: { index: false, follow: false },
+        };
+      }
+    } catch {
+      // Fall through to generic localized title without leaking tenant info
+    }
+  }
+  return {
+    title: tMeta("projects"),
+    robots: { index: false, follow: false },
+  };
+}
 
 interface ProjectBoardPageProps {
   params: Promise<{ workspaceSlug: string; projectId: string }>;

@@ -12,14 +12,23 @@ import {
   Trash2,
   User,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import {
+  useArchiveWorkspaceMutation,
+  useChangePasswordMutation,
+  useUpdateProfileMutation,
+  useUpdateWorkspaceMutation,
+} from "@/store/api/cadence.api";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { setActivePalette, type PaletteId } from "@/store/slices/ui.slice";
 
 interface SettingsSuiteProps {
   workspaceId: string;
@@ -28,11 +37,12 @@ interface SettingsSuiteProps {
   defaultInviteRole: string;
   userName: string;
   userEmail: string;
+  emailNotificationsEnabled: boolean;
   canUpdateWorkspace: boolean;
   canDeleteWorkspace: boolean;
 }
 
-const PALETTES = [
+const PALETTES: Array<{ id: PaletteId; name: string; swatch: string }> = [
   { id: "royal-amethyst", name: "Royal Amethyst", swatch: "#6A2FC8" },
   { id: "nordic-slate", name: "Nordic Slate", swatch: "#303D59" },
   { id: "emerald-sage", name: "Emerald Sage", swatch: "#235347" },
@@ -46,106 +56,124 @@ export function SettingsSuite({
   defaultInviteRole: initialInviteRole,
   userName: initialUserName,
   userEmail,
+  emailNotificationsEnabled: initialEmailNotif,
   canUpdateWorkspace,
   canDeleteWorkspace,
 }: SettingsSuiteProps) {
   const router = useRouter();
+  const dispatch = useAppDispatch();
+  const notify = useNotify();
   const t = useTranslations("settings");
   const tRoles = useTranslations("roles");
+  const tCommon = useTranslations("common");
+  const tConfirm = useTranslations("confirm");
+
+  const reduxUserName = useAppSelector((s) => (s.user.hydrated ? s.user.name : initialUserName));
+  const reduxEmailNotif = useAppSelector((s) =>
+    s.user.hydrated ? s.user.emailNotificationsEnabled : initialEmailNotif
+  );
+  const reduxWsName = useAppSelector((s) =>
+    s.workspace.hydrated && s.workspace.activeId === workspaceId
+      ? s.workspace.activeName
+      : initialWsName
+  );
+  const activePalette = useAppSelector((s) => s.ui.activePalette);
+
+  const [updateProfile, { isLoading: savingProfile }] = useUpdateProfileMutation();
+  const [updateWorkspace, { isLoading: savingWs }] = useUpdateWorkspaceMutation();
+  const [archiveWorkspaceMutation, { isLoading: archivingWs }] = useArchiveWorkspaceMutation();
+  const [changePassword, { isLoading: savingPassword }] = useChangePasswordMutation();
+
   const [tab, setTab] = useState<"profile" | "appearance" | "workspace" | "password">("profile");
 
   // Profile
-  const [profileName, setProfileName] = useState(initialUserName);
-  const [savingProfile, setSavingProfile] = useState(false);
-
-  // Palette
-  const [activePalette, setActivePalette] = useState("royal-amethyst");
+  const [profileName, setProfileName] = useState(reduxUserName);
+  const [emailNotifications, setEmailNotifications] = useState(reduxEmailNotif);
 
   // Workspace
-  const [wsName, setWsName] = useState(initialWsName);
+  const [wsName, setWsName] = useState(reduxWsName);
   const [wsDefaultRole, setWsDefaultRole] = useState(initialInviteRole);
-  const [savingWs, setSavingWs] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
   // Change Password
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [savingPassword, setSavingPassword] = useState(false);
   const [signingOutOthers, setSigningOutOthers] = useState(false);
 
   useEffect(() => {
-    const current = document.documentElement.getAttribute("data-palette");
-    if (current) setActivePalette(current);
-  }, []);
+    setProfileName(reduxUserName);
+  }, [reduxUserName]);
 
-  function applyPalette(paletteId: string) {
-    setActivePalette(paletteId);
-    document.documentElement.setAttribute("data-palette", paletteId);
-    toast.success(`Applied ${paletteId.replace("-", " ")} theme palette`);
+  useEffect(() => {
+    setEmailNotifications(reduxEmailNotif);
+  }, [reduxEmailNotif]);
+
+  useEffect(() => {
+    setWsName(reduxWsName);
+  }, [reduxWsName]);
+
+  useEffect(() => {
+    const current = document.documentElement.getAttribute("data-palette") as PaletteId | null;
+    if (current && PALETTES.some((p) => p.id === current)) {
+      dispatch(setActivePalette(current));
+    }
+  }, [dispatch]);
+
+  function applyPalette(palette: { id: PaletteId; name: string }) {
+    dispatch(setActivePalette(palette.id));
+    document.documentElement.setAttribute("data-palette", palette.id);
+    notify.success("paletteApplied", { name: palette.name });
   }
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setSavingProfile(true);
+    const trimmed = profileName.trim();
+    if (trimmed.length < 2) return;
     try {
-      await apiFetch("/api/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({ name: profileName.trim() }),
-      });
-      toast.success("Profile updated!");
-      router.refresh();
+      await updateProfile({
+        name: trimmed,
+        emailNotificationsEnabled: emailNotifications,
+      }).unwrap();
+      notify.success("profileUpdated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update profile.");
-    } finally {
-      setSavingProfile(false);
+      notify.apiError(err, "profileUpdateFailed");
     }
   }
 
   async function saveWorkspace(e: React.FormEvent) {
     e.preventDefault();
-    setSavingWs(true);
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ name: wsName.trim(), defaultInviteRole: wsDefaultRole }),
-      });
-      toast.success("Workspace settings updated!");
-      router.refresh();
+      await updateWorkspace({
+        workspaceId,
+        name: wsName.trim(),
+        defaultInviteRole: wsDefaultRole,
+      }).unwrap();
+      notify.success("workspaceUpdated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update workspace.");
-    } finally {
-      setSavingWs(false);
+      notify.apiError(err, "workspaceUpdateFailed");
     }
   }
 
-  async function archiveWorkspace() {
-    if (!confirm(`Archive workspace "${initialWsName}"? Members will lose access immediately.`)) {
-      return;
-    }
+  async function handleConfirmArchiveWorkspace() {
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}`, { method: "DELETE" });
-      toast.success("Workspace archived.");
+      await archiveWorkspaceMutation({ workspaceId }).unwrap();
+      setArchiveConfirmOpen(false);
+      notify.success("workspaceArchived");
       router.push("/app");
-      router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not archive workspace.");
+      notify.apiError(err, "workspaceArchiveFailed");
     }
   }
 
   async function updatePassword(e: React.FormEvent) {
     e.preventDefault();
-    setSavingPassword(true);
     try {
-      await apiFetch<{ revokedOtherSessions: number }>("/api/users/me", {
-        method: "PUT",
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
+      await changePassword({ currentPassword, newPassword }).unwrap();
       setCurrentPassword("");
       setNewPassword("");
-      toast.success("Password updated successfully!");
+      notify.success("passwordUpdated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update password.");
-    } finally {
-      setSavingPassword(false);
+      notify.apiError(err, "passwordUpdateFailed");
     }
   }
 
@@ -156,9 +184,9 @@ export function SettingsSuite({
         method: "DELETE",
         body: JSON.stringify({ revokeOthers: true }),
       });
-      toast.success("Signed out from all other devices.");
-    } catch {
-      toast.error("Could not sign out other devices.");
+      notify.success("signedOutOtherDevices");
+    } catch (err) {
+      notify.apiError(err, "signOutOtherDevicesFailed");
     } finally {
       setSigningOutOthers(false);
     }
@@ -211,9 +239,29 @@ export function SettingsSuite({
               label={t("fullNameLabel")}
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
+              minLength={2}
+              maxLength={80}
               required
             />
             <Input label={t("emailLabel")} value={userEmail} disabled dir="ltr" />
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-amethyst-400/30 bg-amethyst-600/10 p-3.5">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-foreground">
+                  {t("emailNotificationsLabel")}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {t("emailNotificationsDesc")}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={emailNotifications}
+                onChange={(e) => setEmailNotifications(e.target.checked)}
+                className="h-4 w-4 shrink-0 accent-amethyst-600"
+              />
+            </label>
+
             <Button type="submit" disabled={savingProfile}>
               {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{t("saveProfile")}</span>
@@ -241,7 +289,7 @@ export function SettingsSuite({
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => applyPalette(p.id)}
+                  onClick={() => applyPalette(p)}
                   className={`flex items-center justify-between rounded-xl border p-3.5 text-start transition-all ${
                     activePalette === p.id
                       ? "border-amethyst-400 bg-amethyst-600/20 shadow-amethyst-glow"
@@ -312,7 +360,7 @@ export function SettingsSuite({
             <GlassCard className="space-y-3 border-red-500/40 bg-red-500/10">
               <h2 className="text-sm font-bold text-red-400">{t("dangerZone")}</h2>
               <p className="text-xs text-muted-foreground">{t("dangerDesc")}</p>
-              <Button variant="danger" size="sm" onClick={archiveWorkspace}>
+              <Button variant="danger" size="sm" onClick={() => setArchiveConfirmOpen(true)}>
                 <Trash2 className="h-4 w-4" />
                 <span>{t("archiveWs")}</span>
               </Button>
@@ -378,6 +426,17 @@ export function SettingsSuite({
           </GlassCard>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        title={tConfirm("archiveWorkspaceTitle")}
+        description={tConfirm("archiveWorkspaceDesc", { name: reduxWsName })}
+        confirmLabel={tConfirm("archiveWorkspaceConfirm")}
+        cancelLabel={tCommon("cancel")}
+        busy={archivingWs}
+        onConfirm={handleConfirmArchiveWorkspace}
+        onCancel={() => setArchiveConfirmOpen(false)}
+      />
     </div>
   );
 }

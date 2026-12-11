@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale, getMessages } from "next-intl/server";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { AppProviders } from "@/providers/app-providers";
 import { getLocaleDirection, isValidLocale } from "@/i18n/request";
 import { clientEnv } from "@/lib/env";
@@ -9,49 +9,54 @@ import "./globals.css";
 
 const appUrl = clientEnv.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
 
-export const metadata: Metadata = {
-  metadataBase: new URL(appUrl),
-  title: {
-    default: "Cadence — Multi-Tenant Project Management & Team Collaboration SaaS",
-    template: "%s | Cadence",
-  },
-  description:
-    "Multi-tenant project management SaaS built with Next.js 15, TypeScript, Tailwind CSS & MongoDB featuring Drag & Drop Kanban, 5-Role RBAC, Manager Approvals, Jalali/Gregorian Calendar, and bilingual EN/FA RTL support.",
-  keywords: [
-    "Project Management SaaS",
-    "Multi-Tenant Workspace",
-    "Kanban Board",
-    "RBAC",
-    "Manager Approval Workflow",
-    "Next.js 15",
-    "MongoDB",
-    "Persian RTL",
-    "Jalali Calendar",
-  ],
-  authors: [{ name: "Ali Fotoohnezhad", url: "https://github.com/Alifotoohnezhad" }],
-  creator: "Ali Fotoohnezhad",
-  alternates: {
-    canonical: "/",
-  },
-  openGraph: {
-    type: "website",
-    url: appUrl,
-    siteName: "Cadence",
-    title: "Cadence — Multi-Tenant Project Management & Team Collaboration SaaS",
-    description:
-      "Ship team projects faster with isolated multi-tenant workspaces, Drag & Drop Kanban, Manager Task Approvals, and bilingual EN/FA RTL support.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Cadence — Team Workspace & Project Management SaaS",
-    description:
-      "Multi-tenant Kanban, RBAC, Manager Approvals & real-time team analytics built with Next.js 15 & MongoDB.",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [rawLocale, tMeta] = await Promise.all([getLocale(), getTranslations("meta")]);
+  const locale: LocaleCode = isValidLocale(rawLocale) ? rawLocale : "en";
+  const defaultTitle = tMeta("defaultTitle");
+  const defaultDescription = tMeta("defaultDescription");
+
+  return {
+    metadataBase: new URL(appUrl),
+    title: {
+      default: defaultTitle,
+      template: "%s | Cadence",
+    },
+    description: defaultDescription,
+    keywords: [
+      "Project Management SaaS",
+      "Multi-Tenant Workspace",
+      "Kanban Board",
+      "RBAC",
+      "Manager Approval Workflow",
+      "Next.js 15",
+      "MongoDB",
+      "Persian RTL",
+      "Jalali Calendar",
+    ],
+    authors: [{ name: "Ali Fotoohnezhad", url: "https://github.com/Alifotoohnezhad" }],
+    creator: "Ali Fotoohnezhad",
+    alternates: {
+      canonical: "/",
+    },
+    openGraph: {
+      type: "website",
+      locale: locale === "fa" ? "fa_IR" : "en_US",
+      url: appUrl,
+      siteName: "Cadence",
+      title: defaultTitle,
+      description: defaultDescription,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: defaultTitle,
+      description: defaultDescription,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 export default async function RootLayout({
   children,

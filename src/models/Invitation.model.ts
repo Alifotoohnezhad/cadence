@@ -39,6 +39,9 @@ const InvitationSchema = new Schema<IInvitation>(
   { timestamps: true }
 );
 
+// Accelerates pending invitation queries scoped per workspace
+InvitationSchema.index({ workspaceId: 1, acceptedAt: 1, revokedAt: 1, expiresAt: 1 });
+
 export const InvitationModel: Model<IInvitation> =
   (mongoose.models.Invitation as Model<IInvitation>) ||
   mongoose.model<IInvitation>("Invitation", InvitationSchema);

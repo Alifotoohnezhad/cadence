@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import {
   assertCanTransitionTaskStatus,
   assertPermission,
@@ -174,6 +175,10 @@ export async function PATCH(request: Request, context: RouteContext) {
       workspaceId: access.workspaceId,
     }).lean();
 
+    const previousAssigneeIds = new Set(existing.assigneeIds.map((id) => id.toString()));
+    const previousStatus = existing.status;
+    let newlyAddedAssigneeIds: string[] = [];
+
     if (parsed.assigneeIds !== undefined) {
       if (!hasPermission(access, "task:create_and_assign")) {
         throw new AppError(
@@ -192,6 +197,9 @@ export async function PATCH(request: Request, context: RouteContext) {
           throw new AppError("INVALID_ASSIGNEE", "Assignees must belong to this workspace.", 400);
         }
       }
+      newlyAddedAssigneeIds = uniqueAssignees.filter(
+        (id) => !previousAssigneeIds.has(id) && id !== user.id
+      );
       existing.assigneeIds = uniqueAssignees.map((id) => new mongoose.Types.ObjectId(id));
     }
 
@@ -225,7 +233,29 @@ export async function PATCH(request: Request, context: RouteContext) {
     existing.version = (existing.version ?? 1) + 1;
     await existing.save();
 
-    if (parsed.status === "pending_approval") {
+    if (newlyAddedAssigneeIds.length > 0) {
+      const reassignedUsers = await UserModel.find({ _id: { $in: newlyAddedAssigneeIds } })
+        .select("_id email")
+        .lean();
+      const taskUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/projects/${existing.projectId.toString()}?task=${existing._id.toString()}`;
+      for (const r of reassignedUsers) {
+        dispatchLocalizedEmailEvent({
+          type: "task_reassigned",
+          idempotencyKey: `task-reassigned:${existing._id.toString()}:v${existing.version}:${r._id.toString()}`,
+          recipientEmail: r.email,
+          recipientUserId: r._id.toString(),
+          taskTitle: existing.title,
+          taskSummary: existing.description ?? undefined,
+          workspaceName: access.workspaceName,
+          assignedByName: user.name,
+          priority: existing.priority,
+          dueDate: existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : null,
+          taskUrl,
+        });
+      }
+    }
+
+    if (parsed.status === "pending_approval" && previousStatus !== "pending_approval") {
       const approvers = await MembershipModel.find({
         workspaceId: access.workspaceId,
         $or: [
@@ -251,6 +281,23 @@ export async function PATCH(request: Request, context: RouteContext) {
             linkUrl: `/app/${access.workspaceSlug}/approvals`,
           }))
         );
+
+        const approverUsers = await UserModel.find({ _id: { $in: recipientIds } })
+          .select("_id email")
+          .lean();
+        const approvalsUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/approvals`;
+        for (const r of approverUsers) {
+          dispatchLocalizedEmailEvent({
+            type: "task_pending_approval",
+            idempotencyKey: `task-pending:${existing._id.toString()}:v${existing.version}:${r._id.toString()}`,
+            recipientEmail: r.email,
+            recipientUserId: r._id.toString(),
+            taskTitle: existing.title,
+            workspaceName: access.workspaceName,
+            submittedByName: user.name,
+            approvalsUrl,
+          });
+        }
       }
     }
 

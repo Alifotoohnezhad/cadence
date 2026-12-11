@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import { assertCanTransitionTaskStatus, assertPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
@@ -226,6 +227,27 @@ export async function POST(request: Request, context: RouteContext) {
             linkUrl: `/app/${access.workspaceSlug}/projects/${project._id.toString()}`,
           }))
         );
+
+        // Dispatch recipient-localized transactional emails asynchronously AFTER DB commit
+        const recipientUsers = await UserModel.find({ _id: { $in: recipients } })
+          .select("_id email")
+          .lean();
+        const taskUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/projects/${project._id.toString()}?task=${task._id.toString()}`;
+        for (const r of recipientUsers) {
+          dispatchLocalizedEmailEvent({
+            type: "task_assigned",
+            idempotencyKey: `task-assigned:${task._id.toString()}:${r._id.toString()}`,
+            recipientEmail: r.email,
+            recipientUserId: r._id.toString(),
+            taskTitle: task.title,
+            taskSummary: task.description ?? undefined,
+            workspaceName: access.workspaceName,
+            assignedByName: user.name,
+            priority: task.priority,
+            dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
+            taskUrl,
+          });
+        }
       }
     }
 

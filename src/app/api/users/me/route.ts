@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { revokeAllUserSessions } from "@/lib/auth/token-session.service";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import { connectToDatabase } from "@/lib/db/connect";
 import { UserModel } from "@/models";
 import { changePasswordSchema, updateProfileSchema } from "@/features/tasks/validations/task.schema";
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
         image: user.image ?? null,
         preferredLocale: user.preferredLocale,
         preferredTheme: user.preferredTheme,
+        emailNotificationsEnabled: user.emailNotificationsEnabled ?? true,
       },
     });
   } catch (error) {
@@ -41,6 +43,9 @@ export async function PATCH(request: Request) {
     if (parsed.name !== undefined) updateSet.name = parsed.name;
     if (parsed.preferredLocale !== undefined) updateSet.preferredLocale = parsed.preferredLocale;
     if (parsed.preferredTheme !== undefined) updateSet.preferredTheme = parsed.preferredTheme;
+    if (parsed.emailNotificationsEnabled !== undefined) {
+      updateSet.emailNotificationsEnabled = parsed.emailNotificationsEnabled;
+    }
 
     const updated = await UserModel.findByIdAndUpdate(
       authUser.id,
@@ -57,8 +62,10 @@ export async function PATCH(request: Request) {
         id: updated._id.toString(),
         name: updated.name,
         email: updated.email,
+        image: updated.image ?? null,
         preferredLocale: updated.preferredLocale,
         preferredTheme: updated.preferredTheme,
+        emailNotificationsEnabled: updated.emailNotificationsEnabled ?? true,
       },
     });
   } catch (error) {
@@ -97,6 +104,15 @@ export async function PUT(request: Request) {
       authUser.sessionId,
       "password_changed"
     );
+
+    dispatchLocalizedEmailEvent({
+      type: "password_changed",
+      idempotencyKey: `password-changed:${user._id.toString()}:${Date.now()}`,
+      recipientEmail: user.email,
+      recipientUserId: user._id.toString(),
+      recipientName: user.name,
+      loginUrl: `${getAppBaseUrl()}/login`,
+    });
 
     return ok({ passwordUpdated: true, revokedOtherSessions });
   } catch (error) {

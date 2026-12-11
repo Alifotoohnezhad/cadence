@@ -5,13 +5,21 @@ import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cadenceApi } from "@/store/api/cadence.api";
+import { useAppDispatch } from "@/store/hooks";
+import { clearUser } from "@/store/slices/user.slice";
+import { clearWorkspace } from "@/store/slices/workspace.slice";
 
 export function SignOutButton() {
+  const dispatch = useAppDispatch();
   const tCommon = useTranslations("common");
   const [loading, setLoading] = useState(false);
 
   async function handleSignOut() {
     setLoading(true);
+    dispatch(clearUser());
+    dispatch(clearWorkspace());
+    dispatch(cadenceApi.util.resetApiState());
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => null);
     await signOut({ callbackUrl: "/login" });
   }

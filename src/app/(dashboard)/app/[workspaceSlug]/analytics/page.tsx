@@ -8,10 +8,11 @@ import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import { AnalyticsDashboard } from "@/features/analytics/components/analytics-dashboard";
 
-export const metadata: Metadata = {
-  title: "Analytics & Workload",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("analytics");
+}
 
 interface AnalyticsPageProps {
   params: Promise<{ workspaceSlug: string }>;

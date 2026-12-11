@@ -5,11 +5,11 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { MembershipModel, WorkspaceModel } from "@/models";
 import { OnboardingWizard } from "@/features/workspaces/components/onboarding-wizard";
 
-export const metadata: Metadata = {
-  title: "Workspace Onboarding",
-  description: "Set up your isolated Cadence workspace, invite team members with RBAC roles, and create your first project.",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("onboarding");
+}
 
 export default async function OnboardingPage() {
   const session = await auth();

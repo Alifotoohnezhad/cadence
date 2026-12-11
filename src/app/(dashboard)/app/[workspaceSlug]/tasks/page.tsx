@@ -8,10 +8,11 @@ import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import { TasksListView } from "@/features/tasks/components/tasks-list-view";
 
-export const metadata: Metadata = {
-  title: "My Tasks",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("tasks");
+}
 
 interface TasksPageProps {
   params: Promise<{ workspaceSlug: string }>;

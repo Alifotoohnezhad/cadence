@@ -23,11 +23,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { LazyOverviewCharts } from "@/features/analytics/components/lazy-overview-charts";
+import { LiveGreeting } from "@/features/dashboard/components/live-greeting";
 
-export const metadata: Metadata = {
-  title: "Workspace Dashboard",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const tMeta = await getTranslations("meta");
+  return {
+    title: tMeta("dashboard"),
+    robots: { index: false, follow: false },
+  };
+}
 
 interface WorkspacePageProps {
   params: Promise<{ workspaceSlug: string }>;
@@ -50,7 +54,8 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
 
   await connectToDatabase();
 
-  const [projects, tasks, memberCount, recentLogs] = await Promise.all([
+  const [liveUser, projects, tasks, memberCount, recentLogs] = await Promise.all([
+    UserModel.findById(session.user.id).select("name").lean(),
     ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null })
       .select("_id name priority status requireManagerApproval")
       .sort({ createdAt: -1 })
@@ -148,9 +153,9 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {tDash("greeting", { name: session.user.name ?? access.workspaceName })}
-            </h1>
+            <LiveGreeting
+              initialName={liveUser?.name ?? session.user.name ?? access.workspaceName}
+            />
             <Badge variant="amethyst">{tRoles(access.role)}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{tDash("subtitle")}</p>

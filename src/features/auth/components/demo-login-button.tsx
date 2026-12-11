@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { ArrowRight, Loader2, Sparkles } from "lucide-react";
-import { toast } from "sonner";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { useNotify } from "@/lib/notifications/use-notify";
 import { cn } from "@/lib/utils";
 
 interface DemoLoginButtonProps {
@@ -24,6 +24,7 @@ export function DemoLoginButton({
   className,
 }: DemoLoginButtonProps) {
   const router = useRouter();
+  const notify = useNotify();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleDemoLogin = async () => {
@@ -35,20 +36,18 @@ export function DemoLoginButton({
       });
 
       if (result?.error) {
-        toast.error(
-          "Could not launch Demo Workspace. Make sure MongoDB is running on MONGODB_URI."
-        );
+        notify.error("demoLoginFailed");
         return;
       }
 
       await fetch("/api/auth/token/issue", { method: "POST", credentials: "include" }).catch(
         () => null
       );
-      toast.success("Signed into Demo Workspace (Design Team)");
+      notify.success("demoLoginSuccess");
       router.push("/app/design-team");
       router.refresh();
     } catch {
-      toast.error("Database connection failed. Please ensure MongoDB is active.");
+      notify.error("demoLoginFailed");
     } finally {
       setIsLoading(false);
     }

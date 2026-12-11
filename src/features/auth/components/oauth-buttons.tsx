@@ -4,7 +4,7 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { useNotify } from "@/lib/notifications/use-notify";
 
 interface OAuthButtonsProps {
   callbackUrl?: string;
@@ -12,6 +12,7 @@ interface OAuthButtonsProps {
 
 export function OAuthButtons({ callbackUrl = "/onboarding" }: OAuthButtonsProps) {
   const t = useTranslations("auth");
+  const notify = useNotify();
   const [loadingProvider, setLoadingProvider] = useState<"google" | "github" | null>(null);
 
   const handleOAuth = async (provider: "google" | "github") => {
@@ -19,7 +20,7 @@ export function OAuthButtons({ callbackUrl = "/onboarding" }: OAuthButtonsProps)
       setLoadingProvider(provider);
       await signIn(provider, { callbackUrl });
     } catch {
-      toast.error("Unable to start OAuth sign-in. Check your provider keys in .env.local.");
+      notify.error("oauthStartFailed");
       setLoadingProvider(null);
     }
   };

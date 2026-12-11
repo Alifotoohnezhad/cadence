@@ -5,10 +5,11 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { TaskModel } from "@/models/Task.model";
 import { BilingualCalendar } from "@/features/calendar/components/bilingual-calendar";
 
-export const metadata: Metadata = {
-  title: "Calendar",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("calendar");
+}
 
 interface CalendarPageProps {
   params: Promise<{ workspaceSlug: string }>;

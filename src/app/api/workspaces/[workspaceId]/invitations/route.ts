@@ -50,6 +50,7 @@ export async function POST(
     const inviteUrl = `${origin}${invitePath}`;
 
     const emailDelivery = await sendWorkspaceInvitationEmail({
+      invitationId: invitation._id.toString(),
       to: invitation.email,
       inviterName: user.name,
       workspaceName: access.workspaceName,
@@ -65,7 +66,6 @@ export async function POST(
         expiresAt: invitation.expiresAt.toISOString(),
         invitePath,
         emailSent: emailDelivery.sent,
-        emailReason: emailDelivery.reason ?? null,
       },
       201
     );

@@ -24,15 +24,16 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { JsonLd } from "@/components/shared/json-ld";
 import { DemoLoginButton } from "@/features/auth/components/demo-login-button";
 import { LandingNavbar } from "@/features/marketing/components/landing-navbar";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
-  title: "Cadence — Multi-Tenant Project Management & Team Workspace SaaS",
-  description:
-    "Manage multi-tenant projects, Drag & Drop Kanban boards, Manager Task Approval queues, 5-role RBAC permissions, and Gregorian/Jalali calendars in one glassmorphic workspace.",
-  alternates: {
-    canonical: "/",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPublicMetadata({
+    titleKey: "landingTitle",
+    descriptionKey: "landingDescription",
+    pathname: "/",
+    absoluteTitle: true,
+  });
+}
 
 export default async function HomePage() {
   const [t, tNav, cookieStore] = await Promise.all([

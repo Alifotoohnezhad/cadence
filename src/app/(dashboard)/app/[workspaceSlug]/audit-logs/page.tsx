@@ -12,10 +12,11 @@ import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { OwnerAuditLogsView } from "@/features/members/components/owner-audit-logs";
 
-export const metadata: Metadata = {
-  title: "Workspace Audit Logs",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("auditLogs");
+}
 
 interface AuditLogsPageProps {
   params: Promise<{ workspaceSlug: string }>;

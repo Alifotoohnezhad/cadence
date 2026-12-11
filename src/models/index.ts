@@ -8,3 +8,4 @@ export * from "./Notification.model";
 export * from "./ActivityLog.model";
 export * from "./Invitation.model";
 export * from "./RefreshSession.model";
+export * from "./EmailLog.model";

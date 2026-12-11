@@ -1,9 +1,10 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import { assertPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ActivityLogModel, MembershipModel } from "@/models";
+import { ActivityLogModel, MembershipModel, UserModel } from "@/models";
 import { updateMemberRoleSchema } from "@/features/tasks/validations/task.schema";
 
 interface RouteContext {
@@ -32,6 +33,14 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     if (!target) {
       throw new AppError("MEMBER_NOT_FOUND", "Member does not exist in this workspace.", 404);
+    }
+
+    if (target.userId.toString() === user.id) {
+      throw new AppError(
+        "FORBIDDEN",
+        "You cannot modify your own role or privilege overrides.",
+        403
+      );
     }
 
     if (target.role === "owner") {
@@ -71,6 +80,20 @@ export async function PATCH(request: Request, context: RouteContext) {
       },
     });
 
+    const targetUser = await UserModel.findById(target.userId).select("_id email").lean();
+    if (targetUser) {
+      dispatchLocalizedEmailEvent({
+        type: "role_changed",
+        idempotencyKey: `role-changed:${target._id.toString()}:${target.role}:${Date.now()}`,
+        recipientEmail: targetUser.email,
+        recipientUserId: targetUser._id.toString(),
+        workspaceName: access.workspaceName,
+        actorName: user.name,
+        newRole: target.role,
+        workspaceUrl: `${getAppBaseUrl()}/app/${access.workspaceSlug}`,
+      });
+    }
+
     return ok({
       member: {
         membershipId: target._id.toString(),
@@ -107,6 +130,14 @@ export async function DELETE(request: Request, context: RouteContext) {
       throw new AppError("MEMBER_NOT_FOUND", "Member does not exist in this workspace.", 404);
     }
 
+    if (target.userId.toString() === user.id) {
+      throw new AppError(
+        "FORBIDDEN",
+        "You cannot modify your own role or privilege overrides.",
+        403
+      );
+    }
+
     if (target.role === "owner") {
       const ownerCount = await MembershipModel.countDocuments({
         workspaceId: access.workspaceId,
@@ -135,6 +166,18 @@ export async function DELETE(request: Request, context: RouteContext) {
       action: "member.removed",
       metadata: { removedRole: target.role },
     });
+
+    const removedUser = await UserModel.findById(target.userId).select("_id email").lean();
+    if (removedUser) {
+      dispatchLocalizedEmailEvent({
+        type: "member_removed",
+        idempotencyKey: `member-removed:${target._id.toString()}`,
+        recipientEmail: removedUser.email,
+        recipientUserId: removedUser._id.toString(),
+        workspaceName: access.workspaceName,
+        actorName: user.name,
+      });
+    }
 
     return ok({ removed: true, membershipId: target._id.toString() });
   } catch (error) {

@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { CheckCircle2, CheckSquare, Loader2, ShieldCheck, XCircle } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
-import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import { useDecideTaskApprovalMutation } from "@/store/api/cadence.api";
 import type { TaskItemDTO } from "@/features/tasks/types";
 
 interface ApprovalsQueueProps {
@@ -22,10 +21,12 @@ export function ApprovalsQueue({
   canApprove,
   initialTasks,
 }: ApprovalsQueueProps) {
-  const router = useRouter();
+  const notify = useNotify();
   const t = useTranslations("approvals");
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priorities");
+  const [decideApproval] = useDecideTaskApprovalMutation();
+
   const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -33,25 +34,23 @@ export function ApprovalsQueue({
 
   async function decide(taskId: string, decision: "approve" | "request_changes") {
     setBusyId(taskId);
+    const previous = tasks;
+    setTasks((prev) => prev.filter((item) => item.id !== taskId));
+
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/approval`, {
-        method: "POST",
-        body: JSON.stringify({
-          decision,
-          ...(decision === "request_changes" ? { reason: reason.trim() } : {}),
-        }),
-      });
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      await decideApproval({
+        workspaceId,
+        taskId,
+        decision,
+        ...(decision === "request_changes" ? { reason: reason.trim() } : {}),
+      }).unwrap();
+
       setRejectingId(null);
       setReason("");
-      toast.success(
-        decision === "approve"
-          ? "Task approved and moved to Done!"
-          : "Changes requested — returned to In Progress."
-      );
-      router.refresh();
+      notify.success(decision === "approve" ? "taskApproved" : "taskChangesRequested");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not process approval.");
+      setTasks(previous);
+      notify.apiError(error, "taskApprovalFailed");
     } finally {
       setBusyId(null);
     }

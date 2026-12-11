@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   DndContext,
@@ -29,12 +28,14 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import { useAppDispatch } from "@/store/hooks";
+import { adjustPendingApprovals } from "@/store/slices/workspace.slice";
 import type { TaskItemDTO, UserSummaryDTO } from "@/features/tasks/types";
 import type { TaskPriority, TaskStatus } from "@/types/domain";
 
@@ -245,7 +246,8 @@ export function KanbanBoard({
   canWork,
   initialOpenTaskId = null,
 }: KanbanBoardProps) {
-  const router = useRouter();
+  const dispatch = useAppDispatch();
+  const notify = useNotify();
   const t = useTranslations("kanban");
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("statuses");
@@ -278,11 +280,10 @@ export function KanbanBoard({
         `/api/workspaces/${workspaceId}/tasks?projectId=${projectId}&limit=100`
       );
       setTasks(res.tasks);
-      router.refresh();
     } catch {
-      router.refresh();
+      // Keep current optimistic board state if background refresh fails
     }
-  }, [workspaceId, projectId, router]);
+  }, [workspaceId, projectId]);
 
   const filteredTasks = tasks.filter((t) => {
     const matchesSearch =
@@ -332,25 +333,26 @@ export function KanbanBoard({
         )
       );
 
-      if (targetStatus === "pending_approval") {
-        toast.success("Task submitted to Manager Approval Queue!");
+      if (res.task.status === "pending_approval" && currentTask.status !== "pending_approval") {
+        dispatch(adjustPendingApprovals(1));
+        notify.success("taskSubmittedApproval");
+      } else if (
+        currentTask.status === "pending_approval" &&
+        res.task.status !== "pending_approval"
+      ) {
+        dispatch(adjustPendingApprovals(-1));
       }
-      router.refresh();
     } catch (error) {
       // Automatic Optimistic Rollback on 403 MANAGER_APPROVAL_REQUIRED or 409 conflict
       setTasks(previousSnapshot);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Cannot move task to that column. Reverted."
-      );
+      notify.apiError(error, "taskMoveFailed");
     }
   }
 
   async function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
     if (newTitle.trim().length < 2) {
-      toast.error("Task title must be at least 2 characters.");
+      notify.error("taskCreateFailed");
       return;
     }
 
@@ -368,14 +370,17 @@ export function KanbanBoard({
           dueDate: newDueDate || null,
         }),
       });
+      if (newStatus === "pending_approval") {
+        dispatch(adjustPendingApprovals(1));
+      }
       setNewTitle("");
       setNewDesc("");
       setNewDueDate("");
       setCreateOpen(false);
-      toast.success("Task created!");
+      notify.success("taskCreated");
       await refreshBoard();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create task.");
+      notify.apiError(error, "taskCreateFailed");
     } finally {
       setCreating(false);
     }

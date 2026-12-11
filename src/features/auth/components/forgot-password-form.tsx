@@ -6,9 +6,9 @@ import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, CheckCircle2, Loader2, Mail } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNotify } from "@/lib/notifications/use-notify";
 import {
   forgotPasswordSchema,
   type ForgotPasswordInput,
@@ -16,6 +16,7 @@ import {
 
 export function ForgotPasswordForm() {
   const t = useTranslations("auth");
+  const notify = useNotify();
   const [submitted, setSubmitted] = useState(false);
 
   const {
@@ -35,12 +36,12 @@ export function ForgotPasswordForm() {
     });
 
     if (!res.ok) {
-      toast.error("Too many requests. Please try again in a moment.");
+      notify.error("rateLimited");
       return;
     }
 
     setSubmitted(true);
-    toast.success("Password reset request processed");
+    notify.success("forgotPasswordSent");
   };
 
   return (

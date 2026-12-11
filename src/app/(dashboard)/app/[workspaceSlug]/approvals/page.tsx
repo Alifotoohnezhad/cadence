@@ -8,10 +8,11 @@ import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import { ApprovalsQueue } from "@/features/tasks/components/approvals-queue";
 
-export const metadata: Metadata = {
-  title: "Manager Approvals",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("approvals");
+}
 
 interface ApprovalsPageProps {
   params: Promise<{ workspaceSlug: string }>;

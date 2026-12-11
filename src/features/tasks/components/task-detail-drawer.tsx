@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,11 +13,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import { useAppDispatch } from "@/store/hooks";
+import { adjustPendingApprovals } from "@/store/slices/workspace.slice";
 import type { CommentDTO, SubtaskDTO, TaskItemDTO } from "@/features/tasks/types";
 import { TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from "@/types/domain";
 
@@ -45,12 +48,18 @@ export function TaskDetailDrawer({
   onClose,
   onTaskUpdated,
 }: TaskDetailDrawerProps) {
+  const locale = useLocale();
+  const dispatch = useAppDispatch();
+  const notify = useNotify();
   const t = useTranslations("kanban");
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("statuses");
   const tPriority = useTranslations("priorities");
+  const tConfirm = useTranslations("confirm");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [task, setTask] = useState<TaskItemDTO | null>(null);
   const [comments, setComments] = useState<CommentDTO[]>([]);
 
@@ -84,7 +93,7 @@ export function TaskDetailDrawer({
         setSubtasks(res.task.subtasks ?? []);
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : "Could not load task details.");
+        notify.apiError(err, "taskLoadFailed");
         onClose();
       })
       .finally(() => {
@@ -94,7 +103,7 @@ export function TaskDetailDrawer({
     return () => {
       active = false;
     };
-  }, [taskId, workspaceId, onClose]);
+  }, [taskId, workspaceId, onClose, notify]);
 
   if (!taskId) return null;
 
@@ -114,11 +123,16 @@ export function TaskDetailDrawer({
           expectedVersion: task.version,
         }),
       });
-      toast.success("Task updated!");
+      if (status === "pending_approval" && task.status !== "pending_approval") {
+        dispatch(adjustPendingApprovals(1));
+      } else if (task.status === "pending_approval" && status !== "pending_approval") {
+        dispatch(adjustPendingApprovals(-1));
+      }
+      notify.success("taskUpdated");
       onTaskUpdated();
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save task.");
+      notify.apiError(error, "taskUpdateFailed");
     } finally {
       setSaving(false);
     }
@@ -135,13 +149,12 @@ export function TaskDetailDrawer({
           ...(decision === "request_changes" ? { reason: rejectReason.trim() } : {}),
         }),
       });
-      toast.success(
-        decision === "approve" ? "Task approved and moved to Done!" : "Changes requested."
-      );
+      dispatch(adjustPendingApprovals(-1));
+      notify.success(decision === "approve" ? "taskApproved" : "taskChangesRequested");
       onTaskUpdated();
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Approval action failed.");
+      notify.apiError(error, "taskApprovalFailed");
     } finally {
       setSaving(false);
     }
@@ -161,23 +174,30 @@ export function TaskDetailDrawer({
       );
       setComments((prev) => [...prev, res.comment]);
       setCommentText("");
-      toast.success("Comment posted");
+      notify.success("commentPosted");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to post comment.");
+      notify.apiError(error, "commentPostFailed");
     } finally {
       setPostingComment(false);
     }
   }
 
-  async function handleDeleteTask() {
-    if (!task || !confirm(`Delete task "${task.title}"?`)) return;
+  async function handleConfirmDeleteTask() {
+    if (!task) return;
+    setDeleting(true);
     try {
       await apiFetch(`/api/workspaces/${workspaceId}/tasks/${task.id}`, { method: "DELETE" });
-      toast.success("Task deleted");
+      if (task.status === "pending_approval") {
+        dispatch(adjustPendingApprovals(-1));
+      }
+      setDeleteConfirmOpen(false);
+      notify.success("taskDeleted");
       onTaskUpdated();
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete task.");
+      notify.apiError(error, "taskDeleteFailed");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -213,8 +233,8 @@ export function TaskDetailDrawer({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Delete task"
-                onClick={handleDeleteTask}
+                aria-label={tConfirm("deleteTaskConfirm")}
+                onClick={() => setDeleteConfirmOpen(true)}
               >
                 <Trash2 className="h-4 w-4 text-red-400" />
               </Button>
@@ -459,7 +479,9 @@ export function TaskDetailDrawer({
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-bold text-foreground">{c.author.name}</span>
                         <span className="text-muted-foreground">
-                          {new Date(c.createdAt).toLocaleDateString()}
+                          {new Date(c.createdAt).toLocaleDateString(
+                            locale === "fa" ? "fa-IR" : "en-US"
+                          )}
                         </span>
                       </div>
                       <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-foreground/90">
@@ -489,6 +511,17 @@ export function TaskDetailDrawer({
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title={tConfirm("deleteTaskTitle")}
+        description={tConfirm("deleteTaskDesc", { title: task?.title ?? "" })}
+        confirmLabel={tConfirm("deleteTaskConfirm")}
+        cancelLabel={tCommon("cancel")}
+        busy={deleting}
+        onConfirm={handleConfirmDeleteTask}
+        onCancel={() => setDeleteConfirmOpen(false)}
+      />
     </div>
   );
 }

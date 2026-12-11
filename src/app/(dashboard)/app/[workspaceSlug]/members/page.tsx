@@ -9,10 +9,11 @@ import { MembershipModel } from "@/models/Membership.model";
 import { UserModel } from "@/models/User.model";
 import { MembersRbacPanel } from "@/features/members/components/members-rbac-panel";
 
-export const metadata: Metadata = {
-  title: "Members & RBAC",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("members");
+}
 
 interface MembersPageProps {
   params: Promise<{ workspaceSlug: string }>;

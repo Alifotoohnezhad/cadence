@@ -9,15 +9,37 @@ import {
   verifyUserCredentials,
 } from "@/features/auth/services/auth.service";
 
+const isProduction = process.env.NODE_ENV === "production";
+const isLocalHttp =
+  (process.env.AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("http://localhost") ||
+  (process.env.AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("http://127.0.0.1");
+
 /**
  * Auth.js (NextAuth v5) configuration supporting:
  * 1. Google OAuth
  * 2. GitHub OAuth
  * 3. Email + Password Credentials (MongoDB + bcryptjs)
  * 4. One-Click Portfolio Demo Workspace login
+ *
+ * Host Trust Policy:
+ * - Local development / explicit local `npm run start` uses `AUTH_TRUST_HOST=true`.
+ * - Production NEVER trusts arbitrary Host headers unless explicitly configured
+ *   behind a trusted reverse proxy with `AUTH_TRUST_HOST=true` + canonical `AUTH_URL`.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: process.env.AUTH_TRUST_HOST === "true" || !isProduction,
   session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 7 },
+  useSecureCookies: isProduction && !isLocalHttp,
+  cookies: {
+    sessionToken: {
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: isProduction && !isLocalHttp,
+      },
+    },
+  },
   pages: {
     signIn: "/login",
   },
@@ -77,6 +99,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.id = token.userId;
       }
       return session;
+    },
+    async redirect({ url, baseUrl }) {
+      // Prevent open redirects: only allow relative internal paths or exact same-origin URLs
+      if (url.startsWith("/") && !url.startsWith("//")) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        const parsed = new URL(url);
+        if (parsed.origin === baseUrl) {
+          return parsed.toString();
+        }
+      } catch {
+        // Fall through to safe default
+      }
+      return baseUrl;
     },
   },
 });

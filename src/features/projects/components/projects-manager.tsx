@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   FolderKanban,
@@ -15,12 +14,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import { useCreateProjectMutation, useDeleteProjectMutation } from "@/store/api/cadence.api";
 import type { ProjectItemDTO } from "@/features/tasks/types";
 import type { TaskPriority } from "@/types/domain";
 
@@ -39,13 +39,18 @@ export function ProjectsManager({
   canCreate,
   canDelete,
 }: ProjectsManagerProps) {
-  const router = useRouter();
+  const notify = useNotify();
   const t = useTranslations("projects");
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("statuses");
   const tPriority = useTranslations("priorities");
   const tNav = useTranslations("nav");
+  const tConfirm = useTranslations("confirm");
+  const [createProject, { isLoading: submitting }] = useCreateProjectMutation();
+  const [deleteProject, { isLoading: deleting }] = useDeleteProjectMutation();
+
   const [projects, setProjects] = useState<ProjectItemDTO[]>(initialProjects);
+  const [projectToDelete, setProjectToDelete] = useState<ProjectItemDTO | null>(null);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -56,7 +61,6 @@ export function ProjectsManager({
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("high");
   const [requireManagerApproval, setRequireManagerApproval] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
 
   const filtered = projects.filter((p) => {
     const matchesSearch =
@@ -70,49 +74,54 @@ export function ProjectsManager({
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     if (name.trim().length < 2) {
-      toast.error("Project name must be at least 2 characters.");
+      notify.error("projectNameTooShort");
       return;
     }
 
-    setSubmitting(true);
     try {
-      const res = await apiFetch<{ project: ProjectItemDTO }>(
-        `/api/workspaces/${workspaceId}/projects`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            name: name.trim(),
-            description: description.trim() || undefined,
-            priority,
-            requireManagerApproval,
-          }),
-        }
-      );
+      const res = await createProject({
+        workspaceId,
+        name: name.trim(),
+        description: description.trim() || undefined,
+        priority,
+        requireManagerApproval,
+      }).unwrap();
 
-      setProjects((prev) => [res.project, ...prev]);
+      const created: ProjectItemDTO = {
+        id: res.project.id,
+        name: res.project.name,
+        description: res.project.description ?? "",
+        priority: res.project.priority,
+        status: res.project.status as ProjectItemDTO["status"],
+        requireManagerApproval: res.project.requireManagerApproval,
+        taskCount: 0,
+        doneCount: 0,
+        pendingApprovalCount: 0,
+        dueDate: null,
+        createdAt: new Date().toISOString(),
+      };
+      setProjects((prev) => [created, ...prev]);
       setName("");
       setDescription("");
       setCreateOpen(false);
-      toast.success(`Project "${res.project.name}" created!`);
-      router.refresh();
+      notify.success("projectCreated", { name: created.name });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create project.");
-    } finally {
-      setSubmitting(false);
+      notify.apiError(error, "projectCreateFailed");
     }
   }
 
-  async function handleDeleteProject(project: ProjectItemDTO) {
-    if (!confirm(`Archive project "${project.name}" and its tasks?`)) return;
+  async function handleConfirmDeleteProject() {
+    if (!projectToDelete) return;
+    const target = projectToDelete;
+    const previous = projects;
+    setProjects((prev) => prev.filter((p) => p.id !== target.id));
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/projects/${project.id}`, {
-        method: "DELETE",
-      });
-      setProjects((prev) => prev.filter((p) => p.id !== project.id));
-      toast.success(`Archived "${project.name}"`);
-      router.refresh();
+      await deleteProject({ workspaceId, projectId: target.id }).unwrap();
+      setProjectToDelete(null);
+      notify.success("projectDeleted", { name: target.name });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not archive project.");
+      setProjects(previous);
+      notify.apiError(error, "projectDeleteFailed");
     }
   }
 
@@ -266,8 +275,8 @@ export function ProjectsManager({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        aria-label={`Archive ${project.name}`}
-                        onClick={() => handleDeleteProject(project)}
+                        aria-label={tConfirm("archiveProjectConfirm")}
+                        onClick={() => setProjectToDelete(project)}
                       >
                         <Trash2 className="h-4 w-4 text-red-400" />
                       </Button>
@@ -415,6 +424,17 @@ export function ProjectsManager({
           </GlassCard>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={projectToDelete !== null}
+        title={tConfirm("archiveProjectTitle")}
+        description={tConfirm("archiveProjectDesc", { name: projectToDelete?.name ?? "" })}
+        confirmLabel={tConfirm("archiveProjectConfirm")}
+        cancelLabel={tCommon("cancel")}
+        busy={deleting}
+        onConfirm={handleConfirmDeleteProject}
+        onCancel={() => setProjectToDelete(null)}
+      />
     </div>
   );
 }

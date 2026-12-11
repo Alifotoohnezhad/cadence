@@ -8,11 +8,11 @@ import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Lock, Mail, User } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OAuthButtons } from "@/features/auth/components/oauth-buttons";
 import { registerSchema, type RegisterFormInput } from "@/features/auth/validations/auth.schema";
+import { useNotify } from "@/lib/notifications/use-notify";
 import { cn } from "@/lib/utils";
 
 function getPasswordStrengthScore(password: string): number {
@@ -26,6 +26,9 @@ function getPasswordStrengthScore(password: string): number {
 
 export function RegisterForm() {
   const t = useTranslations("auth");
+  const tToasts = useTranslations("toasts");
+  const tErrors = useTranslations("errors");
+  const notify = useNotify();
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -57,13 +60,18 @@ export function RegisterForm() {
 
     const payload = (await res.json()) as {
       success: boolean;
-      error?: { message: string };
+      error?: { code?: string; message?: string };
     };
 
     if (!res.ok || !payload.success) {
-      const msg = payload.error?.message || "Could not create account. Please try again.";
+      const msg =
+        payload.error?.code === "EMAIL_EXISTS"
+          ? tErrors("apiEmailExists")
+          : payload.error?.code === "RATE_LIMITED"
+            ? tErrors("apiRateLimited")
+            : tToasts("registerFailed");
       setServerError(msg);
-      toast.error(msg);
+      notify.apiError(payload.error, "registerFailed");
       return;
     }
 
@@ -79,7 +87,7 @@ export function RegisterForm() {
       );
     }
 
-    toast.success("Account created! Let's set up your workspace.");
+    notify.success("registerSuccess");
     router.push(signInResult?.error ? "/login" : "/onboarding");
     router.refresh();
   };

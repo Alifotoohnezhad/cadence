@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import { assertCanTransitionTaskStatus, assertPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
@@ -9,6 +10,7 @@ import {
   NotificationModel,
   ProjectModel,
   TaskModel,
+  UserModel,
 } from "@/models";
 import { moveTaskSchema } from "@/features/tasks/validations/task.schema";
 
@@ -104,6 +106,23 @@ export async function PATCH(request: Request, context: RouteContext) {
             linkUrl: `/app/${access.workspaceSlug}/approvals`,
           }))
         );
+
+        const approverUsers = await UserModel.find({ _id: { $in: recipientIds } })
+          .select("_id email")
+          .lean();
+        const approvalsUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/approvals`;
+        for (const r of approverUsers) {
+          dispatchLocalizedEmailEvent({
+            type: "task_pending_approval",
+            idempotencyKey: `task-pending:${task._id.toString()}:v${task.version}:${r._id.toString()}`,
+            recipientEmail: r.email,
+            recipientUserId: r._id.toString(),
+            taskTitle: task.title,
+            workspaceName: access.workspaceName,
+            submittedByName: user.name,
+            approvalsUrl,
+          });
+        }
       }
     }
 

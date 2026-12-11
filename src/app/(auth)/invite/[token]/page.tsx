@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { auth } from "@/lib/auth/config";
 import { AcceptInviteCard } from "@/features/members/components/accept-invite-card";
 
-export const metadata: Metadata = {
-  title: "Accept Workspace Invitation",
-  robots: { index: false, follow: false },
-};
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPrivateMetadata("invite");
+}
 
 interface InvitePageProps {
   params: Promise<{ token: string }>;

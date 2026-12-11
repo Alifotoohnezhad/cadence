@@ -9,6 +9,7 @@ export interface IUser extends Document {
   emailVerified?: Date | null;
   preferredLocale: LocaleCode;
   preferredTheme: "dark" | "light" | "system";
+  emailNotificationsEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +30,7 @@ const UserSchema = new Schema<IUser>(
     emailVerified: { type: Date, default: null },
     preferredLocale: { type: String, enum: ["en", "fa"], default: "en" },
     preferredTheme: { type: String, enum: ["dark", "light", "system"], default: "dark" },
+    emailNotificationsEnabled: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

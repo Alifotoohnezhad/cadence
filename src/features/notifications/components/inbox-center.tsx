@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Bell, CheckCheck, Circle, ExternalLink } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
-import { apiFetch } from "@/lib/http/api-client";
+import { useNotify } from "@/lib/notifications/use-notify";
+import { useMarkNotificationsReadMutation } from "@/store/api/cadence.api";
 
 export interface NotificationItemDTO {
   id: string;
@@ -27,35 +26,47 @@ interface InboxCenterProps {
 }
 
 export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterProps) {
-  const router = useRouter();
+  const locale = useLocale();
+  const notify = useNotify();
   const t = useTranslations("inbox");
   const tCommon = useTranslations("common");
+  const [markNotificationsRead] = useMarkNotificationsReadMutation();
+
   const [items, setItems] = useState<NotificationItemDTO[]>(initialNotifications);
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const visible = unreadOnly ? items.filter((n) => !n.isRead) : items;
   const unreadCount = items.filter((n) => !n.isRead).length;
+  const dateLocale = locale === "fa" ? "fa-IR" : "en-US";
 
   async function markRead(id: string) {
+    const previous = items;
+    const nextUnread = Math.max(0, unreadCount - 1);
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-    await apiFetch(`/api/workspaces/${workspaceId}/notifications`, {
-      method: "PATCH",
-      body: JSON.stringify({ notificationId: id }),
-    }).catch(() => null);
-    router.refresh();
+    try {
+      await markNotificationsRead({
+        workspaceId,
+        notificationId: id,
+        nextUnreadCount: nextUnread,
+      }).unwrap();
+    } catch {
+      setItems(previous);
+    }
   }
 
   async function markAllRead() {
+    const previous = items;
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/notifications`, {
-        method: "PATCH",
-        body: JSON.stringify({ markAll: true }),
-      });
-      toast.success("All notifications marked as read");
-      router.refresh();
-    } catch {
-      toast.error("Could not update notifications.");
+      await markNotificationsRead({
+        workspaceId,
+        markAll: true,
+        nextUnreadCount: 0,
+      }).unwrap();
+      notify.success("notificationsAllRead");
+    } catch (err) {
+      setItems(previous);
+      notify.apiError(err, "notificationsUpdateFailed");
     }
   }
 
@@ -119,7 +130,7 @@ export function InboxCenter({ workspaceId, initialNotifications }: InboxCenterPr
                     <p className="text-xs leading-relaxed text-muted-foreground">{item.body}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground/80">
-                    {new Date(item.createdAt).toLocaleString()}
+                    {new Date(item.createdAt).toLocaleString(dateLocale)}
                   </p>
                 </div>
               </div>

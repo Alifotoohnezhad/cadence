@@ -1,9 +1,10 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
 import { assertPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ActivityLogModel, NotificationModel, TaskModel } from "@/models";
+import { ActivityLogModel, NotificationModel, TaskModel, UserModel } from "@/models";
 import { approvalDecisionSchema } from "@/features/tasks/validations/task.schema";
 
 interface RouteContext {
@@ -87,6 +88,25 @@ export async function POST(request: Request, context: RouteContext) {
         action: "task.approved",
         metadata: { title: task.title },
       });
+
+      if (notifyTargetIds.length > 0) {
+        const recipients = await UserModel.find({ _id: { $in: notifyTargetIds } })
+          .select("_id email")
+          .lean();
+        const taskUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/projects/${task.projectId.toString()}?task=${task._id.toString()}`;
+        for (const r of recipients) {
+          dispatchLocalizedEmailEvent({
+            type: "task_approved",
+            idempotencyKey: `task-approved:${task._id.toString()}:v${task.version}:${r._id.toString()}`,
+            recipientEmail: r.email,
+            recipientUserId: r._id.toString(),
+            taskTitle: task.title,
+            workspaceName: access.workspaceName,
+            approvedByName: user.name,
+            taskUrl,
+          });
+        }
+      }
     } else {
       task.status = "in_progress";
       task.changeRequestedAt = now;
@@ -117,6 +137,26 @@ export async function POST(request: Request, context: RouteContext) {
         action: "task.changes_requested",
         metadata: { title: task.title, reason: parsed.reason },
       });
+
+      if (notifyTargetIds.length > 0) {
+        const recipients = await UserModel.find({ _id: { $in: notifyTargetIds } })
+          .select("_id email")
+          .lean();
+        const taskUrl = `${getAppBaseUrl()}/app/${access.workspaceSlug}/projects/${task.projectId.toString()}?task=${task._id.toString()}`;
+        for (const r of recipients) {
+          dispatchLocalizedEmailEvent({
+            type: "task_rejected",
+            idempotencyKey: `task-rejected:${task._id.toString()}:v${task.version}:${r._id.toString()}`,
+            recipientEmail: r.email,
+            recipientUserId: r._id.toString(),
+            taskTitle: task.title,
+            workspaceName: access.workspaceName,
+            reviewerName: user.name,
+            reason: parsed.reason,
+            taskUrl,
+          });
+        }
+      }
     }
 
     return ok({

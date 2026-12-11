@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -32,7 +32,15 @@ import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
 import { cn } from "@/lib/utils";
-import type { WorkspaceRole } from "@/types/domain";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  setCommandMenuOpen,
+  setMobileDrawerOpen,
+  setSidebarCollapsed,
+} from "@/store/slices/ui.slice";
+import { hydrateUser } from "@/store/slices/user.slice";
+import { hydrateWorkspace } from "@/store/slices/workspace.slice";
+import type { LocaleCode, WorkspaceRole } from "@/types/domain";
 
 const LazyCommandMenu = dynamic(
   () => import("@/components/layout/command-menu").then((m) => m.CommandMenu),
@@ -50,9 +58,14 @@ interface AppShellProps {
   workspaceId: string;
   workspaceSlug: string;
   workspaceName: string;
+  userId: string;
   userRole: WorkspaceRole;
   userName: string;
   userEmail: string;
+  userImage?: string | null;
+  preferredLocale?: LocaleCode;
+  preferredTheme?: "dark" | "light" | "system";
+  emailNotificationsEnabled?: boolean;
   workspaces: AppShellWorkspaceItem[];
   pendingApprovalsCount: number;
   unreadNotificationsCount: number;
@@ -63,23 +76,99 @@ export function AppShell({
   workspaceId,
   workspaceSlug,
   workspaceName,
+  userId,
   userRole,
   userName,
   userEmail,
+  userImage = null,
+  preferredLocale = "en",
+  preferredTheme = "dark",
+  emailNotificationsEnabled = true,
   workspaces,
   pendingApprovalsCount,
   unreadNotificationsCount,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  const dispatch = useAppDispatch();
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const tRoles = useTranslations("roles");
   const tCmd = useTranslations("command");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
+
+  // Hydrate Redux domain slices from live Server Component props
+  useEffect(() => {
+    dispatch(
+      hydrateUser({
+        id: userId,
+        name: userName,
+        email: userEmail,
+        image: userImage,
+        preferredLocale,
+        preferredTheme,
+        emailNotificationsEnabled,
+      })
+    );
+  }, [
+    dispatch,
+    userId,
+    userName,
+    userEmail,
+    userImage,
+    preferredLocale,
+    preferredTheme,
+    emailNotificationsEnabled,
+  ]);
+
+  useEffect(() => {
+    dispatch(
+      hydrateWorkspace({
+        activeId: workspaceId,
+        activeSlug: workspaceSlug,
+        activeName: workspaceName,
+        userRole,
+        workspaces,
+        pendingApprovalsCount,
+        unreadNotificationsCount,
+      })
+    );
+  }, [
+    dispatch,
+    workspaceId,
+    workspaceSlug,
+    workspaceName,
+    userRole,
+    workspaces,
+    pendingApprovalsCount,
+    unreadNotificationsCount,
+  ]);
+
+  // Read live reactive state from Redux (falls back to SSR props before hydration)
+  const sidebarCollapsed = useAppSelector((s) => s.ui.isSidebarCollapsed);
+  const mobileOpen = useAppSelector((s) => s.ui.isMobileDrawerOpen);
+  const commandOpen = useAppSelector((s) => s.ui.isCommandMenuOpen);
+
+  const liveUserName = useAppSelector((s) => (s.user.hydrated ? s.user.name : userName));
+  const liveUserEmail = useAppSelector((s) => (s.user.hydrated ? s.user.email : userEmail));
+  const liveWorkspaceName = useAppSelector((s) =>
+    s.workspace.hydrated && s.workspace.activeId === workspaceId
+      ? s.workspace.activeName
+      : workspaceName
+  );
+  const liveWorkspaces = useAppSelector((s) =>
+    s.workspace.hydrated && s.workspace.workspaces.length > 0 ? s.workspace.workspaces : workspaces
+  );
+  const livePendingApprovals = useAppSelector((s) =>
+    s.workspace.hydrated && s.workspace.activeId === workspaceId
+      ? s.workspace.pendingApprovalsCount
+      : pendingApprovalsCount
+  );
+  const liveUnreadNotifications = useAppSelector((s) =>
+    s.workspace.hydrated && s.workspace.activeId === workspaceId
+      ? s.workspace.unreadNotificationsCount
+      : unreadNotificationsCount
+  );
 
   const base = `/app/${workspaceSlug}`;
   const navItems = [
@@ -90,14 +179,14 @@ export function AppShell({
       href: `${base}/approvals`,
       label: tNav("approvals"),
       icon: ShieldCheck,
-      badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+      badge: livePendingApprovals > 0 ? livePendingApprovals : undefined,
       badgeVariant: "warning" as const,
     },
     {
       href: `${base}/inbox`,
       label: tNav("inbox"),
       icon: Bell,
-      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+      badge: liveUnreadNotifications > 0 ? liveUnreadNotifications : undefined,
       badgeVariant: "amethyst" as const,
     },
     { href: `${base}/calendar`, label: tNav("calendar"), icon: CalendarDays },
@@ -126,15 +215,15 @@ export function AppShell({
         <Link
           href={base}
           className="group inline-flex items-center justify-center overflow-hidden"
-          title={workspaceName}
+          title={liveWorkspaceName}
         >
           <CadenceLogo size={32} showWordmark={!collapsed} />
         </Link>
         {!collapsed ? (
           <button
             type="button"
-            onClick={() => setSidebarCollapsed(true)}
-            aria-label="Collapse sidebar"
+            onClick={() => dispatch(setSidebarCollapsed(true))}
+            aria-label={tNav("collapseSidebar")}
             className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-amethyst-600/15 hover:text-foreground lg:inline-flex"
           >
             <PanelLeftClose className="h-4 w-4" />
@@ -147,9 +236,9 @@ export function AppShell({
         <div className="hidden justify-center border-b border-border/20 py-2.5 lg:flex">
           <button
             type="button"
-            onClick={() => setSidebarCollapsed(false)}
-            aria-label="Expand sidebar"
-            title="Expand sidebar"
+            onClick={() => dispatch(setSidebarCollapsed(false))}
+            aria-label={tNav("expandSidebar")}
+            title={tNav("expandSidebar")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amethyst-400/25 bg-amethyst-600/10 text-amethyst-400 transition-colors hover:border-amethyst-400/60 hover:bg-amethyst-600/20"
           >
             <PanelLeftOpen className="h-4 w-4" />
@@ -166,7 +255,7 @@ export function AppShell({
             className="flex w-full items-center justify-between gap-2 rounded-xl border border-amethyst-400/25 bg-amethyst-600/10 px-3 py-2.5 text-start transition-colors hover:border-amethyst-400/50"
           >
             <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-foreground">{workspaceName}</p>
+              <p className="truncate text-xs font-bold text-foreground">{liveWorkspaceName}</p>
               <p className="truncate text-[11px] font-medium text-amethyst-400">
                 {tRoles(userRole)}
               </p>
@@ -181,13 +270,13 @@ export function AppShell({
 
           {switcherOpen ? (
             <div className="glass-elevated absolute inset-x-3 top-full z-30 mt-1.5 space-y-1 p-2">
-              {workspaces.map((ws) => (
+              {liveWorkspaces.map((ws) => (
                 <Link
                   key={ws.id}
                   href={`/app/${ws.slug}`}
                   onClick={() => {
                     setSwitcherOpen(false);
-                    setMobileOpen(false);
+                    dispatch(setMobileDrawerOpen(false));
                   }}
                   className={cn(
                     "flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
@@ -225,7 +314,7 @@ export function AppShell({
               key={item.href}
               href={item.href}
               prefetch={false}
-              onClick={() => setMobileOpen(false)}
+              onClick={() => dispatch(setMobileDrawerOpen(false))}
               title={collapsed ? item.label : undefined}
               className={cn(
                 "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
@@ -251,14 +340,14 @@ export function AppShell({
         })}
       </nav>
 
-      {/* Bottom User Card */}
+      {/* Bottom User Card (Real-time reactive to Redux `user.name`!) */}
       <div className="border-t border-border/25 p-3">
         {!collapsed ? (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-amethyst-600/10 p-2.5">
             <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-foreground">{userName}</p>
+              <p className="truncate text-xs font-bold text-foreground">{liveUserName}</p>
               <p className="truncate text-[11px] text-muted-foreground" dir="ltr">
-                {userEmail}
+                {liveUserEmail}
               </p>
             </div>
             <SignOutButton />
@@ -295,13 +384,13 @@ export function AppShell({
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-amethyst-950/70 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
+            onClick={() => dispatch(setMobileDrawerOpen(false))}
           />
           <aside className="relative z-10 flex h-full w-[270px] flex-col border-e border-border/35 bg-sidebar shadow-2xl">
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation menu"
+              onClick={() => dispatch(setMobileDrawerOpen(false))}
+              aria-label={tNav("closeMenu")}
               className="absolute end-3 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-amethyst-600/15 hover:text-foreground"
             >
               <X className="h-4 w-4" />
@@ -320,21 +409,21 @@ export function AppShell({
               type="button"
               variant="glass"
               size="icon"
-              aria-label="Open navigation menu"
-              onClick={() => setMobileOpen(true)}
+              aria-label={tNav("openMenu")}
+              onClick={() => dispatch(setMobileDrawerOpen(true))}
               className="lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </Button>
-            <Breadcrumbs workspaceSlug={workspaceSlug} workspaceName={workspaceName} />
+            <Breadcrumbs workspaceSlug={workspaceSlug} workspaceName={liveWorkspaceName} />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             {/* Command Menu Trigger */}
             <button
               type="button"
-              onClick={() => setCommandOpen(true)}
-              aria-label="Open global command menu"
+              onClick={() => dispatch(setCommandMenuOpen(true))}
+              aria-label={tCmd("trigger")}
               className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-medium text-muted-foreground backdrop-blur-md transition-all hover:border-amethyst-400/70 hover:text-foreground dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
             >
               <Search className="h-3.5 w-3.5 text-amethyst-400" />
@@ -350,13 +439,13 @@ export function AppShell({
             <Link
               href={`${base}/inbox`}
               prefetch={false}
-              aria-label="Inbox notifications"
+              aria-label={tNav("inbox")}
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-amethyst-200/80 bg-white/85 text-foreground backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-amethyst-400/70 dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
             >
               <Bell className="h-4 w-4" />
-              {unreadNotificationsCount > 0 ? (
+              {liveUnreadNotifications > 0 ? (
                 <span className="absolute -end-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amethyst-600 px-1 text-[10px] font-bold text-white">
-                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+                  {liveUnreadNotifications > 9 ? "9+" : liveUnreadNotifications}
                 </span>
               ) : null}
             </Link>
@@ -376,7 +465,7 @@ export function AppShell({
           workspaceId={workspaceId}
           workspaceSlug={workspaceSlug}
           open={commandOpen}
-          onOpenChange={setCommandOpen}
+          onOpenChange={(open) => dispatch(setCommandMenuOpen(open))}
         />
       ) : null}
     </div>
