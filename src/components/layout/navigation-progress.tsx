@@ -1,31 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 /**
- * Sleek top-of-screen loading progress bar (Linear / Vercel style)
- * that activates immediately on internal route clicks and completes smoothly on render.
+ * Sleek top-of-screen loading progress bar (Linear / Vercel style).
+ * Uses `usePathname()` only (without `useSearchParams()`) to avoid unnecessary
+ * Suspense boundaries and search-param re-render subscriptions at the root layout.
  */
 export function NavigationProgress() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const [progress, setProgress] = useState(0);
   const [visible, setVisible] = useState(false);
 
-  // Complete bar whenever route finishes changing
   useEffect(() => {
     if (!visible) return;
     setProgress(100);
     const doneTimer = setTimeout(() => {
       setVisible(false);
       setProgress(0);
-    }, 220);
+    }, 200);
     return () => clearTimeout(doneTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, searchParams]);
+  }, [pathname]);
 
-  // Listen for internal link clicks to trigger instant feedback
   useEffect(() => {
     let trickleTimer: ReturnType<typeof setInterval> | null = null;
 

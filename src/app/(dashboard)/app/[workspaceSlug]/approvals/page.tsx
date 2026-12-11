@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ProjectModel, TaskModel, UserModel } from "@/models";
+import { ProjectModel } from "@/models/Project.model";
+import { TaskModel } from "@/models/Task.model";
+import { UserModel } from "@/models/User.model";
 import { ApprovalsQueue } from "@/features/tasks/components/approvals-queue";
 
 export const metadata: Metadata = {
@@ -17,7 +18,7 @@ interface ApprovalsPageProps {
 }
 
 export default async function ApprovalsPage({ params }: ApprovalsPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

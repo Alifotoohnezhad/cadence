@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { WorkspaceModel } from "@/models";
+import { WorkspaceModel } from "@/models/Workspace.model";
 import { SettingsSuite } from "@/features/settings/components/settings-suite";
 
 export const metadata: Metadata = {
@@ -17,7 +16,7 @@ interface SettingsPageProps {
 }
 
 export default async function SettingsPage({ params }: SettingsPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

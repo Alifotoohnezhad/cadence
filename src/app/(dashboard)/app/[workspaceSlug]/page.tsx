@@ -12,10 +12,13 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ActivityLogModel, MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
+import { ActivityLogModel } from "@/models/ActivityLog.model";
+import { MembershipModel } from "@/models/Membership.model";
+import { ProjectModel } from "@/models/Project.model";
+import { TaskModel } from "@/models/Task.model";
+import { UserModel } from "@/models/User.model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -31,7 +34,7 @@ interface WorkspacePageProps {
 }
 
 export default async function WorkspaceOverviewPage({ params }: WorkspacePageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;
@@ -49,14 +52,17 @@ export default async function WorkspaceOverviewPage({ params }: WorkspacePagePro
 
   const [projects, tasks, memberCount, recentLogs] = await Promise.all([
     ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .select("_id name priority status requireManagerApproval")
       .sort({ createdAt: -1 })
       .limit(6)
       .lean(),
     TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .select("_id title description status priority dueDate createdAt updatedAt approvedAt")
       .sort({ updatedAt: -1 })
       .lean(),
     MembershipModel.countDocuments({ workspaceId: access.workspaceId }),
     ActivityLogModel.find({ workspaceId: access.workspaceId })
+      .select("_id actorId action createdAt")
       .sort({ createdAt: -1 })
       .limit(6)
       .lean(),

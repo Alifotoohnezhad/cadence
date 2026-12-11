@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { TaskModel } from "@/models";
+import { TaskModel } from "@/models/Task.model";
 import { BilingualCalendar } from "@/features/calendar/components/bilingual-calendar";
 
 export const metadata: Metadata = {
@@ -16,7 +15,7 @@ interface CalendarPageProps {
 }
 
 export default async function CalendarPage({ params }: CalendarPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

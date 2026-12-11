@@ -224,6 +224,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               onClick={() => setMobileOpen(false)}
               title={collapsed ? item.label : undefined}
               className={cn(
@@ -348,6 +349,7 @@ export function AppShell({
 
             <Link
               href={`${base}/inbox`}
+              prefetch={false}
               aria-label="Inbox notifications"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-amethyst-200/80 bg-white/85 text-foreground backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-amethyst-400/70 dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
             >

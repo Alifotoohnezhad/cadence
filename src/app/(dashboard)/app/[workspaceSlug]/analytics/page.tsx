@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
+import { MembershipModel } from "@/models/Membership.model";
+import { ProjectModel } from "@/models/Project.model";
+import { TaskModel } from "@/models/Task.model";
+import { UserModel } from "@/models/User.model";
 import { AnalyticsDashboard } from "@/features/analytics/components/analytics-dashboard";
 
 export const metadata: Metadata = {
@@ -16,7 +18,7 @@ interface AnalyticsPageProps {
 }
 
 export default async function AnalyticsPage({ params }: AnalyticsPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;
@@ -25,9 +27,15 @@ export default async function AnalyticsPage({ params }: AnalyticsPageProps) {
   await connectToDatabase();
 
   const [tasks, projects, memberships] = await Promise.all([
-    TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null }).lean(),
-    ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null }).lean(),
-    MembershipModel.find({ workspaceId: access.workspaceId }).lean(),
+    TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .select("projectId status dueDate createdAt updatedAt approvedAt assigneeIds")
+      .lean(),
+    ProjectModel.find({ workspaceId: access.workspaceId, deletedAt: null })
+      .select("_id name")
+      .lean(),
+    MembershipModel.find({ workspaceId: access.workspaceId })
+      .select("userId role")
+      .lean(),
   ]);
 
   const now = Date.now();

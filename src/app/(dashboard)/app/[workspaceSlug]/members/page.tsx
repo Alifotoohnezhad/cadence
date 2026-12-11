@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ActivityLogModel, InvitationModel, MembershipModel, UserModel } from "@/models";
+import { ActivityLogModel } from "@/models/ActivityLog.model";
+import { InvitationModel } from "@/models/Invitation.model";
+import { MembershipModel } from "@/models/Membership.model";
+import { UserModel } from "@/models/User.model";
 import { MembersRbacPanel } from "@/features/members/components/members-rbac-panel";
 
 export const metadata: Metadata = {
@@ -17,7 +19,7 @@ interface MembersPageProps {
 }
 
 export default async function MembersPage({ params }: MembersPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

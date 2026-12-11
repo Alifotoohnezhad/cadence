@@ -10,8 +10,15 @@ import {
 } from "@/lib/auth/tokens";
 import { isRefreshSessionActive } from "@/lib/auth/token-session.service";
 import { connectToDatabase } from "@/lib/db/connect";
-import { MembershipModel, WorkspaceModel } from "@/models";
+import { MembershipModel } from "@/models/Membership.model";
+import { WorkspaceModel } from "@/models/Workspace.model";
 import type { CustomRolePermissions, WorkspaceRole } from "@/types/domain";
+
+/**
+ * Request-memoized Auth.js session reader so nested layouts and child pages
+ * share a single JWE decryption pass per request.
+ */
+export const getCachedSession = cache(async () => auth());
 
 export interface AuthenticatedUser {
   id: string;
@@ -110,7 +117,9 @@ export const requireWorkspaceAccess = cache(async function requireWorkspaceAcces
   const workspace = await WorkspaceModel.findOne({
     ...(isObjectId ? { _id: workspaceIdOrSlug } : { slug: workspaceIdOrSlug.toLowerCase() }),
     deletedAt: null,
-  }).lean();
+  })
+    .select("_id name slug")
+    .lean();
 
   if (!workspace) {
     throw new AppError("WORKSPACE_NOT_FOUND", "Workspace does not exist.", 404);
@@ -119,7 +128,9 @@ export const requireWorkspaceAccess = cache(async function requireWorkspaceAcces
   const membership = await MembershipModel.findOne({
     workspaceId: workspace._id,
     userId,
-  }).lean();
+  })
+    .select("role customPermissions")
+    .lean();
 
   if (!membership) {
     throw new AppError(

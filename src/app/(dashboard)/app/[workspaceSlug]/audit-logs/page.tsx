@@ -3,10 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ShieldAlert } from "lucide-react";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ActivityLogModel, MembershipModel, UserModel } from "@/models";
+import { ActivityLogModel } from "@/models/ActivityLog.model";
+import { MembershipModel } from "@/models/Membership.model";
+import { UserModel } from "@/models/User.model";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { OwnerAuditLogsView } from "@/features/members/components/owner-audit-logs";
@@ -21,7 +22,7 @@ interface AuditLogsPageProps {
 }
 
 export default async function OwnerAuditLogsPage({ params }: AuditLogsPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

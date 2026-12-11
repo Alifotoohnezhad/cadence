@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import mongoose from "mongoose";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { ProjectModel, TaskModel } from "@/models";
+import { ProjectModel } from "@/models/Project.model";
+import { TaskModel } from "@/models/Task.model";
 import { ProjectsManager } from "@/features/projects/components/projects-manager";
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ interface ProjectsPageProps {
 }
 
 export default async function ProjectsPage({ params }: ProjectsPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

@@ -10,7 +10,16 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   serverExternalPackages: ["mongoose", "pino"],
   experimental: {
-    optimizePackageImports: ["lucide-react", "recharts", "date-fns", "date-fns-jalali"],
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "date-fns",
+      "date-fns-jalali",
+      "@dnd-kit/core",
+      "@dnd-kit/sortable",
+      "cmdk",
+      "sonner",
+    ],
   },
   images: {
     formats: ["image/avif", "image/webp"],

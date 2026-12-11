@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import mongoose from "mongoose";
 import { notFound, redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
-import { MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
+import { MembershipModel } from "@/models/Membership.model";
+import { ProjectModel } from "@/models/Project.model";
+import { TaskModel } from "@/models/Task.model";
+import { UserModel } from "@/models/User.model";
 import { KanbanBoard } from "@/features/kanban/components/kanban-board";
 
 export const metadata: Metadata = {
@@ -19,7 +21,7 @@ interface ProjectBoardPageProps {
 }
 
 export default async function ProjectBoardPage({ params, searchParams }: ProjectBoardPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug, projectId } = await params;

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth/config";
-import { requireWorkspaceAccess } from "@/lib/auth/session";
+import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
-import { NotificationModel } from "@/models";
+import { NotificationModel } from "@/models/Notification.model";
 import { InboxCenter } from "@/features/notifications/components/inbox-center";
 
 export const metadata: Metadata = {
@@ -16,7 +15,7 @@ interface InboxPageProps {
 }
 
 export default async function InboxPage({ params }: InboxPageProps) {
-  const session = await auth();
+  const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;

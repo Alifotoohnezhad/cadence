@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import {
@@ -14,7 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { auth } from "@/lib/auth/config";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/tokens";
 import { clientEnv } from "@/lib/env";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,9 +35,16 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const t = await getTranslations("landing");
-  const tNav = await getTranslations("nav");
-  const session = await auth();
+  const [t, tNav, cookieStore] = await Promise.all([
+    getTranslations("landing"),
+    getTranslations("nav"),
+    cookies(),
+  ]);
+  const hasSessionCookie = Boolean(
+    cookieStore.get(ACCESS_TOKEN_COOKIE)?.value ||
+      cookieStore.get("authjs.session-token")?.value ||
+      cookieStore.get("__Secure-authjs.session-token")?.value
+  );
 
   const featureItems = [
     {
@@ -160,7 +168,7 @@ export default async function HomePage() {
       </div>
 
       {/* Sticky Glass Navbar */}
-      <LandingNavbar isAuthenticated={Boolean(session?.user)} />
+      <LandingNavbar isAuthenticated={hasSessionCookie} />
 
       <main className="mx-auto mt-16 max-w-7xl space-y-24 px-4 sm:mt-20 sm:px-6 lg:px-8">
         {/* Hero Section — Intentional Vertical Hierarchy */}
