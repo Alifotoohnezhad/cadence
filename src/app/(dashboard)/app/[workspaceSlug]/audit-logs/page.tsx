@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
-import { ShieldAlert } from "lucide-react";
+import { AccessDeniedCard } from "@/components/shared/access-denied-card";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
 import { ActivityLogModel } from "@/models/ActivityLog.model";
 import { MembershipModel } from "@/models/Membership.model";
 import { UserModel } from "@/models/User.model";
-import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
 import { OwnerAuditLogsView } from "@/features/members/components/owner-audit-logs";
 
 import { buildPrivateMetadata } from "@/lib/seo/metadata";
@@ -27,27 +23,18 @@ export default async function OwnerAuditLogsPage({ params }: AuditLogsPageProps)
   if (!session?.user?.id) redirect("/login");
 
   const { workspaceSlug } = await params;
-  const [access, tAudit, tNav] = await Promise.all([
-    requireWorkspaceAccess(workspaceSlug, session.user.id),
-    getTranslations("audit"),
-    getTranslations("nav"),
-  ]);
+  const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
 
   // Strict Owner-Only Server Guard
   if (access.role !== "owner") {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center px-4">
-        <GlassCard elevated className="max-w-md space-y-4 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-error/20 text-red-400">
-            <ShieldAlert className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold text-foreground">{tAudit("ownerRequiredTitle")}</h1>
-          <p className="text-sm text-muted-foreground">{tAudit("ownerRequiredDesc")}</p>
-          <Button variant="glass" asChild>
-            <Link href={`/app/${access.workspaceSlug}`}>{tNav("overview")}</Link>
-          </Button>
-        </GlassCard>
-      </div>
+      <AccessDeniedCard
+        titleNamespace="audit"
+        titleKey="ownerRequiredTitle"
+        descNamespace="audit"
+        descKey="ownerRequiredDesc"
+        backHref={`/app/${access.workspaceSlug}`}
+      />
     );
   }
 

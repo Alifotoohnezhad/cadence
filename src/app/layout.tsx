@@ -1,13 +1,23 @@
-import type { Metadata } from "next";
-import { NextIntlClientProvider } from "next-intl";
+import type { Metadata, Viewport } from "next";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { AppProviders } from "@/providers/app-providers";
+import { ReactiveLocaleProvider } from "@/providers/locale-provider";
 import { getLocaleDirection, isValidLocale } from "@/i18n/request";
 import { clientEnv } from "@/lib/env";
 import type { LocaleCode } from "@/types/domain";
 import "./globals.css";
 
 const appUrl = clientEnv.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0B0720" },
+    { media: "(prefers-color-scheme: light)", color: "#F8F5FF" },
+  ],
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const [rawLocale, tMeta] = await Promise.all([getLocale(), getTranslations("meta")]);
@@ -71,9 +81,9 @@ export default async function RootLayout({
   return (
     <html lang={locale} dir={direction} data-palette="royal-amethyst" suppressHydrationWarning>
       <body className={locale === "fa" ? "font-fa" : "font-sans"} suppressHydrationWarning>
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <ReactiveLocaleProvider initialLocale={locale} initialMessages={messages}>
           <AppProviders>{children}</AppProviders>
-        </NextIntlClientProvider>
+        </ReactiveLocaleProvider>
       </body>
     </html>
   );

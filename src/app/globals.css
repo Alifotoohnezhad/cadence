@@ -9,9 +9,15 @@
     @apply border-border/30;
   }
 
+  /* Prevent iOS Safari input auto-zoom (<16px font on mobile forms) & safe-area support */
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   html,
   body {
     font-family: var(--font-en);
+    max-width: 100%;
   }
 
   html[lang="fa"],

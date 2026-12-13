@@ -219,23 +219,63 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const renderSidebarContent = (collapsed: boolean) => (
-    <div className="flex h-full flex-col">
-      {/* Brand + Collapse (Zero overlap in collapsed Icon Rail mode!) */}
+  // Lock body scroll and listen for Escape while the mobile drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") dispatch(setMobileDrawerOpen(false));
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen, dispatch]);
+
+  // Close mobile drawer automatically on route change
+  useEffect(() => {
+    dispatch(setMobileDrawerOpen(false));
+  }, [pathname, dispatch]);
+
+  const renderSidebarContent = (collapsed: boolean, isMobile = false) => (
+    <div
+      className="flex h-full flex-col"
+      style={
+        isMobile
+          ? {
+              paddingTop: "env(safe-area-inset-top)",
+              paddingBottom: "env(safe-area-inset-bottom)",
+            }
+          : undefined
+      }
+    >
+      {/* Brand + Collapse / Mobile Close */}
       <div
         className={cn(
-          "flex h-16 items-center border-b border-border/25",
+          "flex h-14 shrink-0 items-center border-b border-border/25 sm:h-16",
           collapsed ? "justify-center px-2" : "justify-between px-4"
         )}
       >
         <Link
           href={base}
-          className="group inline-flex items-center justify-center overflow-hidden"
+          onClick={() => isMobile && dispatch(setMobileDrawerOpen(false))}
+          className="group inline-flex min-w-0 items-center justify-center overflow-hidden"
           title={liveWorkspaceName}
         >
-          <CadenceLogo size={32} showWordmark={!collapsed} />
+          <CadenceLogo size={30} showWordmark={!collapsed} />
         </Link>
-        {!collapsed ? (
+        {isMobile ? (
+          <button
+            type="button"
+            onClick={() => dispatch(setMobileDrawerOpen(false))}
+            aria-label={tNav("closeMenu")}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-amethyst-600/15 hover:text-foreground"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : !collapsed ? (
           <button
             type="button"
             onClick={() => dispatch(setSidebarCollapsed(true))}
@@ -333,8 +373,8 @@ export function AppShell({
               onClick={() => dispatch(setMobileDrawerOpen(false))}
               title={collapsed ? item.label : undefined}
               className={cn(
-                "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                collapsed && "mx-auto h-10 w-10 justify-center p-0",
+                "relative flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+                collapsed && "mx-auto h-10 min-h-[40px] w-10 justify-center p-0",
                 active
                   ? "border border-amethyst-400/45 bg-amethyst-600/20 text-foreground shadow-sm"
                   : "text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
@@ -409,58 +449,76 @@ export function AppShell({
         {renderSidebarContent(sidebarCollapsed)}
       </aside>
 
-      {/* Mobile / Tablet Slide-Over Sidebar */}
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-amethyst-950/70 backdrop-blur-sm"
-            onClick={() => dispatch(setMobileDrawerOpen(false))}
-          />
-          <aside className="relative z-10 flex h-full w-[270px] flex-col border-e border-border/35 bg-sidebar shadow-2xl">
-            <button
-              type="button"
-              onClick={() => dispatch(setMobileDrawerOpen(false))}
-              aria-label={tNav("closeMenu")}
-              className="absolute end-3 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-amethyst-600/15 hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            {renderSidebarContent(false)}
-          </aside>
-        </div>
-      ) : null}
+      {/* GPU-Composited Mobile / Tablet Slide-Over Drawer (Zero remount/backdrop-blur jank!) */}
+      <div
+        aria-hidden={!mobileOpen}
+        className={cn(
+          "fixed inset-0 z-[60] flex transition-opacity duration-200 ease-out lg:hidden",
+          mobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        )}
+      >
+        <div
+          className="fixed inset-0 bg-amethyst-950/75"
+          onClick={() => dispatch(setMobileDrawerOpen(false))}
+        />
+        <aside
+          role="dialog"
+          aria-modal={mobileOpen ? "true" : undefined}
+          aria-label="Mobile Navigation"
+          className={cn(
+            "relative z-10 flex h-[100dvh] w-[min(86vw,310px)] flex-col border-e border-border/35 bg-sidebar shadow-2xl transition-transform duration-200 ease-out will-change-transform",
+            mobileOpen
+              ? "translate-x-0"
+              : "-translate-x-full rtl:translate-x-full"
+          )}
+        >
+          {renderSidebarContent(false, true)}
+        </aside>
+      </div>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Sticky Glass Bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/25 bg-sidebar/75 px-4 backdrop-blur-xl sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col">
+        {/* Top Sticky Glass Bar — Clean Mobile Space Management */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border/25 bg-sidebar/85 px-3 backdrop-blur-xl sm:h-16 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Button
               type="button"
               variant="glass"
               size="icon"
               aria-label={tNav("openMenu")}
+              aria-expanded={mobileOpen}
               onClick={() => dispatch(setMobileDrawerOpen(true))}
-              className="lg:hidden"
+              className="h-10 w-10 shrink-0 lg:hidden"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </Button>
-            <Breadcrumbs workspaceSlug={workspaceSlug} workspaceName={liveWorkspaceName} />
+            {/* Mobile compact workspace title (never pushes right controls off-screen) */}
+            <Link
+              href={base}
+              title={liveWorkspaceName}
+              className="min-w-0 flex-1 truncate text-sm font-bold text-foreground sm:hidden"
+            >
+              {liveWorkspaceName}
+            </Link>
+            {/* Tablet & Desktop full breadcrumbs */}
+            <div className="hidden min-w-0 flex-1 sm:block">
+              <Breadcrumbs workspaceSlug={workspaceSlug} workspaceName={liveWorkspaceName} />
+            </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Command Menu Trigger */}
             <button
               type="button"
               onClick={() => dispatch(setCommandMenuOpen(true))}
               aria-label={tCmd("trigger")}
-              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-medium text-muted-foreground backdrop-blur-md transition-all hover:border-amethyst-400/70 hover:text-foreground dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-[10px] border border-amethyst-200/80 bg-white/85 text-xs font-medium text-muted-foreground backdrop-blur-md transition-colors hover:border-amethyst-400/70 hover:text-foreground dark:border-amethyst-400/35 dark:bg-amethyst-800/75 sm:w-auto sm:px-3"
             >
-              <Search className="h-3.5 w-3.5 text-amethyst-400" />
+              <Search className="h-4 w-4 text-amethyst-400 sm:h-3.5 sm:w-3.5" />
               <span className="hidden md:inline">{tCmd("trigger")}</span>
               <kbd
                 dir="ltr"
-                className="hidden rounded bg-amethyst-600/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amethyst-400 sm:inline"
+                className="hidden rounded bg-amethyst-600/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amethyst-400 md:inline"
               >
                 ⌘K
               </kbd>
@@ -470,7 +528,7 @@ export function AppShell({
               href={`${base}/inbox`}
               prefetch={false}
               aria-label={tNav("inbox")}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-amethyst-200/80 bg-white/85 text-foreground backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-amethyst-400/70 dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
+              className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-amethyst-200/80 bg-white/85 text-foreground backdrop-blur-md transition-colors hover:border-amethyst-400/70 dark:border-amethyst-400/35 dark:bg-amethyst-800/75"
             >
               <Bell className="h-4 w-4" />
               {liveUnreadNotifications > 0 ? (
@@ -480,13 +538,15 @@ export function AppShell({
               ) : null}
             </Link>
 
-            <LanguageSwitcher />
+            <LanguageSwitcher compactOnMobile />
             <ThemeToggle />
           </div>
         </header>
 
         {/* Routed Workspace Page */}
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-3.5 py-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
       </div>
 
       {/* Lazy-Loaded Command Menu Modal */}

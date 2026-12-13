@@ -22,30 +22,51 @@ interface DropdownMenuProps {
 }
 
 /**
- * Portal-rendered, viewport-aware Dropdown Menu (z-[85]) with Escape & outside-click support.
+ * Portal-rendered, strictly viewport-clamped Dropdown Menu (z-[85]).
+ * - Automatically flips up/down and clamps left/width within `[12px, viewportWidth - 12px]`
+ *   so it NEVER overflows on mobile iOS Safari or RTL screens.
+ * - Uses `pointerdown` for reliable touch outside-click dismissal.
  */
-export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: DropdownMenuProps) {
+export function DropdownMenu({ trigger, items, align = "end", minWidth = 220 }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number; openUp: boolean } | null>(null);
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+    openUp: boolean;
+  } | null>(null);
   const triggerWrapRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const updatePosition = useCallback(() => {
     const el = triggerWrapRef.current;
     if (!el) return;
+
     const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
     const isRtl = document.documentElement.dir === "rtl";
-    const estimatedHeight = Math.min(300, items.length * 44 + 16);
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+
+    const maxAllowedWidth = Math.max(160, vw - margin * 2);
+    const width = Math.min(Math.max(minWidth, rect.width), maxAllowedWidth);
+
+    const estimatedHeight = Math.min(320, items.length * 56 + 16);
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(140, Math.min(340, (openUp ? spaceAbove : spaceBelow) - 8));
 
     const alignRight = (align === "end" && !isRtl) || (align === "start" && isRtl);
-    const rawLeft = alignRight ? rect.right - minWidth : rect.left;
-    const left = Math.min(Math.max(8, rawLeft), Math.max(8, window.innerWidth - minWidth - 8));
+    const rawLeft = alignRight ? rect.right - width : rect.left;
+    const left = Math.min(Math.max(margin, rawLeft), Math.max(margin, vw - width - margin));
 
     setCoords({
       top: openUp ? rect.top - 6 : rect.bottom + 6,
       left,
+      width,
+      maxHeight,
       openUp,
     });
   }, [align, items.length, minWidth]);
@@ -56,7 +77,7 @@ export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: 
 
   useEffect(() => {
     if (!open) return;
-    function onPointerDown(e: MouseEvent) {
+    function onPointerDown(e: PointerEvent) {
       const target = e.target as Node;
       if (triggerWrapRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       setOpen(false);
@@ -64,12 +85,12 @@ export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
@@ -80,7 +101,7 @@ export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: 
     <>
       <div
         ref={triggerWrapRef}
-        className="inline-flex"
+        className="inline-flex max-w-full"
         onClick={() => setOpen((v) => !v)}
       >
         {trigger}
@@ -95,10 +116,12 @@ export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: 
                 position: "fixed",
                 top: coords.top,
                 left: coords.left,
-                minWidth,
+                width: coords.width,
+                maxWidth: "calc(100vw - 24px)",
+                maxHeight: coords.maxHeight,
                 transform: coords.openUp ? "translateY(-100%)" : undefined,
               }}
-              className="z-[85] overflow-hidden rounded-xl border border-amethyst-300/40 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95"
+              className="z-[85] box-border overflow-y-auto overflow-x-hidden rounded-xl border border-amethyst-300/40 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95"
             >
               {items.map((item) => (
                 <button
@@ -111,17 +134,17 @@ export function DropdownMenu({ trigger, items, align = "end", minWidth = 210 }: 
                     item.onSelect();
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-45",
+                    "flex min-h-[42px] w-full items-start gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-45",
                     item.danger
                       ? "text-red-400 hover:bg-red-500/15"
                       : "text-foreground/90 hover:bg-amethyst-600/15 hover:text-foreground"
                   )}
                 >
-                  {item.icon ? <span className="shrink-0">{item.icon}</span> : null}
+                  {item.icon ? <span className="mt-0.5 shrink-0">{item.icon}</span> : null}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate">{item.label}</p>
+                    <p className="break-words font-semibold leading-snug">{item.label}</p>
                     {item.description ? (
-                      <p className="truncate text-[10px] text-muted-foreground">
+                      <p className="mt-0.5 break-words text-[11px] leading-snug text-muted-foreground">
                         {item.description}
                       </p>
                     ) : null}

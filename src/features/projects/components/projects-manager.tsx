@@ -146,8 +146,8 @@ export function ProjectsManager({
       </div>
 
       {/* Filters Toolbar */}
-      <GlassCard className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex min-w-[220px] flex-1 items-center gap-2">
+      <GlassCard className="flex flex-col gap-3 p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+        <div className="min-w-0 flex-1">
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -157,8 +157,8 @@ export function ProjectsManager({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-40">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
             <SelectMenu
               size="sm"
               ariaLabel={t("colStatus")}
@@ -174,7 +174,7 @@ export function ProjectsManager({
             />
           </div>
 
-          <div className="flex items-center rounded-[10px] border border-border/40 p-0.5">
+          <div className="flex shrink-0 items-center rounded-[10px] border border-border/40 p-0.5">
             <button
               type="button"
               onClick={() => setViewMode("grid")}
@@ -372,16 +372,16 @@ export function ProjectsManager({
                 <label className="block text-xs font-semibold text-muted-foreground">
                   {t("priorityLabel")}
                 </label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(["low", "medium", "high", "urgent"] as const).map((level) => (
                     <button
                       key={level}
                       type="button"
                       onClick={() => setPriority(level)}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-all ${
+                      className={`min-h-[40px] rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         priority === level
                           ? "border-amethyst-400 bg-amethyst-600/20 text-foreground"
-                          : "border-border/40 text-muted-foreground"
+                          : "border-border/40 text-muted-foreground hover:border-amethyst-400/50"
                       }`}
                     >
                       {tPriority(level)}
@@ -391,20 +391,27 @@ export function ProjectsManager({
               </div>
 
               <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-amethyst-400/35 bg-amethyst-600/10 p-3.5">
-                <span className="text-xs font-medium text-foreground">{t("approvalToggle")}</span>
+                <span className="min-w-0 text-xs leading-relaxed font-medium text-foreground">
+                  {t("approvalToggle")}
+                </span>
                 <input
                   type="checkbox"
                   checked={requireManagerApproval}
                   onChange={(e) => setRequireManagerApproval(e.target.checked)}
-                  className="h-4 w-4 accent-amethyst-600"
+                  className="h-4 w-4 shrink-0 accent-amethyst-600"
                 />
               </label>
 
-              <div className="flex justify-end gap-2.5 pt-2">
-                <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end sm:gap-2.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCreateOpen(false)}
+                  className="w-full sm:w-auto"
+                >
                   {tCommon("cancel")}
                 </Button>
-                <Button type="submit" disabled={submitting}>
+                <Button type="submit" disabled={submitting} className="w-full sm:w-auto">
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   <span>{t("createCta")}</span>
                 </Button>

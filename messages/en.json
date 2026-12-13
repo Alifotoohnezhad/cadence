@@ -111,7 +111,29 @@
       "f6Title": "Real-Time Inbox & Audit Logs",
       "f6Desc": "Instant task assignment alerts, @mentions, and immutable workspace activity history."
     },
-    "footerCopy": "Cadence — Open-Source Portfolio Project built with Next.js 15, TypeScript, Tailwind CSS & MongoDB."
+    "footerCopy": "Cadence — Open-Source Portfolio Project built with Next.js 15, TypeScript, Tailwind CSS & MongoDB.",
+    "footerDesc": "Multi-tenant project management and team collaboration workspace with Drag & Drop Kanban, 5-role RBAC, Manager Approvals, and bilingual EN/FA RTL support.",
+    "footerProduct": "Product",
+    "footerPlatform": "Platform",
+    "footerOpenSource": "Open Source",
+    "footerGithubRepo": "GitHub Repository",
+    "footerGithubIssues": "Report an Issue",
+    "footerCopyright": "© {year} Cadence. All rights reserved."
+  },
+  "architecture": {
+    "backHome": "Back to Home",
+    "badgeSsg": "Static Site Generation (SSG)",
+    "badgeStack": "Modular Monolith · Next.js 15",
+    "title": "Cadence Engineering Architecture",
+    "subtitle": "Engineered as a production-grade Multi-Tenant Project Management SaaS combining strict server-side authorization, zero-leak tenant boundaries, and bilingual EN LTR / FA RTL UX.",
+    "p1Title": "Hybrid Rendering (SSG + SSR + CSR)",
+    "p1Body": "Static pages (/architecture, /robots.txt, /sitemap.xml, /llms.txt) compile via SSG at build time. Authenticated multi-tenant dashboards execute via SSR with React per-request cache() deduplication. Interactive Drag & Drop Kanban boards run optimized CSR with Optimistic UI & automatic rollback.",
+    "p2Title": "HttpOnly Dual-Token BFF Security",
+    "p2Body": "15-minute HS256 Access Tokens and 7-day rotating SHA-256 Refresh Tokens live strictly in HttpOnly cookies (zero localStorage). Next.js Edge Middleware lifts the access cookie into Authorization: Bearer headers server-side and enforces expiration + token-family reuse revocation.",
+    "p3Title": "5-Role RBAC + Custom Overrides + Manager Gate",
+    "p3Body": "Server-enforced Owner, Admin, Manager, Member, and Guest policies with per-member overrides (canCreateAndAssignTasks, canApproveTasks, canCreateProjects) plus an Owner-only immutable Audit Logs console.",
+    "p4Title": "Multi-Tenant MongoDB Isolation",
+    "p4Body": "Every workspace entity carries an indexed workspaceId. All queries execute through requireWorkspaceAccess() with compound indexes, optimistic concurrency versions on tasks, and allowlisted Zod validation."
   },
   "auth": {
     "welcomeHeading": "Welcome back to your team workspace.",
@@ -284,6 +306,7 @@
     "rejectPlaceholder": "Explain what needs to be adjusted before approval...",
     "sendBackBtn": "Send Back to In Progress",
     "statusLabel": "Status",
+    "quickStatusLabel": "Move status",
     "subtasksLabel": "Subtasks",
     "addSubtaskPlaceholder": "Add a subtask...",
     "commentsLabel": "Comments",

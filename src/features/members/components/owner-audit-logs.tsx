@@ -101,9 +101,9 @@ export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsV
         />
       </div>
 
-      {/* Filters Toolbar */}
-      <GlassCard className="flex flex-wrap items-center gap-3 p-4">
-        <div className="min-w-[220px] flex-1">
+      {/* Filters Toolbar — Stacked cleanly on mobile */}
+      <GlassCard className="grid grid-cols-1 gap-2.5 p-3.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:p-4">
+        <div className="min-w-0 sm:min-w-[220px] sm:flex-1">
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -113,64 +113,61 @@ export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsV
           />
         </div>
 
-        <div className="w-40">
-          <SelectMenu
-            size="sm"
-            ariaLabel={t("allRoles")}
-            value={roleFilter}
-            onChange={setRoleFilter}
-            options={[
-              { value: "all", label: t("allRoles") },
-              { value: "owner", label: tRoles("owner") },
-              { value: "admin", label: tRoles("admin") },
-              { value: "manager", label: tRoles("manager") },
-              { value: "member", label: tRoles("member") },
-              { value: "guest", label: tRoles("guest") },
-            ]}
-          />
-        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:gap-3">
+          <div className="min-w-0 sm:w-40">
+            <SelectMenu
+              size="sm"
+              ariaLabel={t("allRoles")}
+              value={roleFilter}
+              onChange={setRoleFilter}
+              options={[
+                { value: "all", label: t("allRoles") },
+                { value: "owner", label: tRoles("owner") },
+                { value: "admin", label: tRoles("admin") },
+                { value: "manager", label: tRoles("manager") },
+                { value: "member", label: tRoles("member") },
+                { value: "guest", label: tRoles("guest") },
+              ]}
+            />
+          </div>
 
-        <div className="w-40">
-          <SelectMenu
-            size="sm"
-            ariaLabel={t("allEntities")}
-            value={entityFilter}
-            onChange={setEntityFilter}
-            options={[
-              { value: "all", label: t("allEntities") },
-              { value: "workspace", label: t("entityWorkspace") },
-              { value: "project", label: t("entityProject") },
-              { value: "task", label: t("entityTask") },
-              { value: "member", label: t("entityMember") },
-              { value: "invitation", label: t("entityInvitation") },
-            ]}
-          />
+          <div className="min-w-0 sm:w-40">
+            <SelectMenu
+              size="sm"
+              ariaLabel={t("allEntities")}
+              value={entityFilter}
+              onChange={setEntityFilter}
+              options={[
+                { value: "all", label: t("allEntities") },
+                { value: "workspace", label: t("entityWorkspace") },
+                { value: "project", label: t("entityProject") },
+                { value: "task", label: t("entityTask") },
+                { value: "member", label: t("entityMember") },
+                { value: "invitation", label: t("entityInvitation") },
+              ]}
+            />
+          </div>
         </div>
       </GlassCard>
 
-      {/* Logs Table */}
-      <GlassCard elevated className="overflow-x-auto p-0">
+      {/* Logs: Responsive Mobile Cards (< md) + Desktop Table (md+) */}
+      <GlassCard elevated className="min-w-0 overflow-hidden p-0">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2.5 py-14 text-center">
             <ScrollText className="h-9 w-9 text-amethyst-400/70" />
             <p className="text-sm font-semibold text-foreground">{t("empty")}</p>
           </div>
         ) : (
-          <table className="w-full text-start text-sm">
-            <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3.5 text-start">{t("colActor")}</th>
-                <th className="px-5 py-3.5 text-start">{t("colAction")}</th>
-                <th className="px-5 py-3.5 text-start">{t("colEntity")}</th>
-                <th className="px-5 py-3.5 text-end">{t("colTime")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/25">
+          <>
+            {/* Mobile Compact Activity Cards */}
+            <ul className="divide-y divide-border/25 md:hidden">
               {filtered.map((log) => (
-                <tr key={log.id} className="hover:bg-amethyst-600/5">
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground">{log.actorName}</span>
+                <li key={log.id} className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {log.actorName}
+                      </span>
                       <Badge
                         variant={
                           log.actorRole === "owner"
@@ -181,41 +178,113 @@ export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsV
                                 ? "warning"
                                 : "success"
                         }
-                        className="text-[10px]"
+                        className="shrink-0 text-[10px]"
                       >
                         {tRoles(log.actorRole)}
                       </Badge>
                     </div>
-                    <p className="text-[11px] text-muted-foreground" dir="ltr">
+                    <span className="text-[11px] capitalize text-muted-foreground">
+                      {log.entityType}
+                    </span>
+                  </div>
+
+                  {log.actorEmail ? (
+                    <p className="break-all text-[11px] text-muted-foreground" dir="ltr">
                       {log.actorEmail}
                     </p>
-                  </td>
+                  ) : null}
 
-                  <td className="px-5 py-3.5">
-                    <Badge variant="amethyst" className="font-mono text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <Badge variant="amethyst" className="max-w-full break-all font-mono text-[11px]">
                       {log.action}
                     </Badge>
-                    {log.metadata && Object.keys(log.metadata).length > 0 ? (
-                      <p className="mt-1 max-w-md truncate text-[11px] text-muted-foreground" dir="ltr">
-                        {Object.entries(log.metadata)
-                          .slice(0, 3)
-                          .map(([k, v]) => `${k}: ${String(v)}`)
-                          .join(" · ")}
-                      </p>
-                    ) : null}
-                  </td>
+                    <span className="text-[11px] text-muted-foreground" dir="ltr">
+                      {new Date(log.createdAt).toLocaleString()}
+                    </span>
+                  </div>
 
-                  <td className="px-5 py-3.5 text-xs capitalize text-muted-foreground">
-                    {log.entityType}
-                  </td>
-
-                  <td className="px-5 py-3.5 text-end text-xs text-muted-foreground" dir="ltr">
-                    {new Date(log.createdAt).toLocaleString()}
-                  </td>
-                </tr>
+                  {log.metadata && Object.keys(log.metadata).length > 0 ? (
+                    <p
+                      className="break-words rounded-lg bg-amethyst-600/5 px-2.5 py-1.5 text-[11px] text-muted-foreground"
+                      dir="ltr"
+                    >
+                      {Object.entries(log.metadata)
+                        .slice(0, 3)
+                        .map(([k, v]) => `${k}: ${String(v)}`)
+                        .join(" · ")}
+                    </p>
+                  ) : null}
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+
+            {/* Desktop Full Audit Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-start text-sm">
+                <thead className="border-b border-border/30 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-3.5 text-start">{t("colActor")}</th>
+                    <th className="px-5 py-3.5 text-start">{t("colAction")}</th>
+                    <th className="px-5 py-3.5 text-start">{t("colEntity")}</th>
+                    <th className="px-5 py-3.5 text-end">{t("colTime")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/25">
+                  {filtered.map((log) => (
+                    <tr key={log.id} className="hover:bg-amethyst-600/5">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">{log.actorName}</span>
+                          <Badge
+                            variant={
+                              log.actorRole === "owner"
+                                ? "amethyst"
+                                : log.actorRole === "admin"
+                                  ? "info"
+                                  : log.actorRole === "manager"
+                                    ? "warning"
+                                    : "success"
+                            }
+                            className="text-[10px]"
+                          >
+                            {tRoles(log.actorRole)}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground" dir="ltr">
+                          {log.actorEmail}
+                        </p>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        <Badge variant="amethyst" className="font-mono text-[11px]">
+                          {log.action}
+                        </Badge>
+                        {log.metadata && Object.keys(log.metadata).length > 0 ? (
+                          <p
+                            className="mt-1 max-w-md truncate text-[11px] text-muted-foreground"
+                            dir="ltr"
+                          >
+                            {Object.entries(log.metadata)
+                              .slice(0, 3)
+                              .map(([k, v]) => `${k}: ${String(v)}`)
+                              .join(" · ")}
+                          </p>
+                        ) : null}
+                      </td>
+
+                      <td className="px-5 py-3.5 text-xs capitalize text-muted-foreground">
+                        {log.entityType}
+                      </td>
+
+                      <td className="px-5 py-3.5 text-end text-xs text-muted-foreground" dir="ltr">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </GlassCard>
     </div>

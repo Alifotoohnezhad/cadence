@@ -1,7 +1,4 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
-import { ShieldAlert } from "lucide-react";
 import { AppError } from "@/lib/api/response";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { getEffectivePermissions, hasPermission } from "@/lib/permissions/rbac";
@@ -11,8 +8,7 @@ import { NotificationModel } from "@/models/Notification.model";
 import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import "@/models/Workspace.model";
-import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
+import { WorkspaceAccessFallback } from "@/components/shared/workspace-access-fallback";
 import { AppShell } from "@/components/layout/app-shell";
 
 interface WorkspaceLayoutProps {
@@ -39,33 +35,8 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
   try {
     access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
   } catch (error) {
-    const tErrors = await getTranslations("errors");
-    const tCommon = await getTranslations("common");
     const status = error instanceof AppError ? error.statusCode : 403;
-
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <GlassCard elevated className="max-w-md space-y-4 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-error/20 text-red-400">
-            <ShieldAlert className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold text-foreground">
-            {status === 404 ? tErrors("workspaceNotFoundTitle") : tErrors("accessDeniedTitle")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {status === 404 ? tErrors("workspaceNotFoundDesc") : tErrors("accessDeniedDesc")}
-          </p>
-          <div className="flex justify-center gap-2 pt-2">
-            <Button variant="glass" asChild>
-              <Link href="/app">{tErrors("myWorkspaces")}</Link>
-            </Button>
-            <Button asChild>
-              <Link href="/onboarding">{tCommon("createWorkspace")}</Link>
-            </Button>
-          </div>
-        </GlassCard>
-      </div>
-    );
+    return <WorkspaceAccessFallback status={status} />;
   }
 
   await connectToDatabase();

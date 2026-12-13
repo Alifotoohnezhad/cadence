@@ -111,7 +111,29 @@
       "f6Title": "اعلان‌های لحظه‌ای و تاریخچه رویدادها",
       "f6Desc": "اعلان اختصاص تسک، منشن اعضا در کامنت‌ها و ثبت کامل Audit Log سیستمی."
     },
-    "footerCopy": "کیدنس (Cadence) — پروژه رزومه متن‌باز ساخته‌شده با Next.js 15، TypeScript، Tailwind CSS و MongoDB."
+    "footerCopy": "کیدنس (Cadence) — پروژه رزومه متن‌باز ساخته‌شده با Next.js 15، TypeScript، Tailwind CSS و MongoDB.",
+    "footerDesc": "پلتفرم چندسازمانی مدیریت پروژه و همکاری تیمی با برد کانبان Drag & Drop، دسترسی ۵ سطحی RBAC، صف تأیید مدیر و پشتیبانی کامل دوزبانه فارسی RTL.",
+    "footerProduct": "محصول",
+    "footerPlatform": "پلتفرم",
+    "footerOpenSource": "متن‌باز",
+    "footerGithubRepo": "مخزن GitHub",
+    "footerGithubIssues": "گزارش خطا در GitHub",
+    "footerCopyright": "© {year} Cadence. تمامی حقوق محفوظ است."
+  },
+  "architecture": {
+    "backHome": "بازگشت به صفحه اصلی",
+    "badgeSsg": "تولید استاتیک (SSG)",
+    "badgeStack": "معماری Modular Monolith · Next.js 15",
+    "title": "معماری مهندسی Cadence",
+    "subtitle": "طراحی‌شده در سطح یک پلتفرم واقعی SaaS چندسازمانی با کنترل دسترسی سخت‌گیرانه سمت سرور، ایزوله‌سازی کامل داده‌ها و تجربه دوزبانه انگلیسی LTR و فارسی RTL.",
+    "p1Title": "رندرینگ ترکیبی (SSG + SSR + CSR)",
+    "p1Body": "صفحات عمومی (/architecture، robots.txt، sitemap.xml) در زمان بیلد به صورت استاتیک تولید می‌شوند. داشبوردهای چندسازمانی با SSR و React cache() رندر شده و برد کانبان با CSR بهینه و Optimistic UI همراه با Rollback خودکار اجرا می‌شود.",
+    "p2Title": "امنیت دوتوکنه HttpOnly BFF",
+    "p2Body": "توکن‌های دسترسی ۱۵ دقیقه‌ای (HS256) و توکن تازه‌سازی چرخشی ۷ روزه (SHA-256) منحصراً در کوکی HttpOnly ذخیره می‌شوند و Middleware سمت سرور هدر Bearer و ابطال خانواده نشست را اعمال می‌کند.",
+    "p3Title": "دسترسی ۵ سطحی RBAC + مجوز سفارشی + قفل تأیید مدیر",
+    "p3Body": "سیاست‌های Owner، Admin، Manager، Member و Guest به‌صورت سمت سرور همراه با مجوزهای سفارشی هر عضو و کنسول گزارش ممیزی ویژه مالک اعمال می‌شوند.",
+    "p4Title": "ایزوله‌سازی چندسازمانی MongoDB",
+    "p4Body": "هر موجودیت دارای workspaceId ایندکس‌شده است و تمام کوئری‌ها از طریق requireWorkspaceAccess() با کنترل هم‌زمانی (version) و اعتبارسنجی Zod اجرا می‌شوند."
   },
   "auth": {
     "welcomeHeading": "خوش آمدید به فضای کاری تیم خود.",
@@ -284,6 +306,7 @@
     "rejectPlaceholder": "توضیح دهید چه مواردی قبل از تأیید باید اصلاح شوند...",
     "sendBackBtn": "بازگشت به «در حال انجام»",
     "statusLabel": "وضعیت",
+    "quickStatusLabel": "تغییر وضعیت",
     "subtasksLabel": "زیرتسک‌ها",
     "addSubtaskPlaceholder": "افزودن زیرتسک جدید...",
     "commentsLabel": "کامنت‌ها",

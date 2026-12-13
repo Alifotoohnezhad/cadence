@@ -380,18 +380,28 @@ export function SettingsSuite({
   const githubConn = accounts.find((a) => a.provider === "github");
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      <div>
+    <div className="min-w-0 max-w-full space-y-6 animate-fade-up">
+      <div className="min-w-0">
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           {t("title")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Structured Vertical Settings Navigation */}
-        <aside className="lg:col-span-3">
-          <GlassCard className="flex gap-1.5 overflow-x-auto p-2 lg:sticky lg:top-20 lg:flex-col">
+      {/* Mobile & Tablet Compact Section Selector (Zero Horizontal Overflow!) */}
+      <div className="lg:hidden">
+        <SelectMenu
+          ariaLabel={t("title")}
+          value={section}
+          onChange={(val) => setSection(val as SettingsSection)}
+          options={navItems.map((item) => ({ value: item.id, label: item.label }))}
+        />
+      </div>
+
+      <div className="grid min-w-0 max-w-full grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Desktop Structured Vertical Settings Navigation */}
+        <aside className="hidden min-w-0 lg:col-span-3 lg:block">
+          <GlassCard className="sticky top-20 flex flex-col gap-1.5 p-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
@@ -400,22 +410,22 @@ export function SettingsSuite({
                   key={item.id}
                   type="button"
                   onClick={() => setSection(item.id)}
-                  className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-start text-xs font-semibold transition-all ${
+                  className={`inline-flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-start text-xs font-semibold transition-colors ${
                     active
                       ? "border border-amethyst-400/50 bg-amethyst-600/20 text-foreground shadow-sm"
                       : "border border-transparent text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
                   }`}
                 >
                   <Icon className={`h-4 w-4 shrink-0 ${active ? "text-amethyst-400" : ""}`} />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
           </GlassCard>
         </aside>
 
-        {/* Main Section Surface */}
-        <div className="space-y-6 lg:col-span-9">
+        {/* Main Section Surface — min-w-0 prevents CSS grid blowout on mobile */}
+        <div className="min-w-0 max-w-full space-y-6 lg:col-span-9">
           {/* 1. Account & Profile */}
           {section === "profile" ? (
             <div className="space-y-6">
@@ -524,17 +534,17 @@ export function SettingsSuite({
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border/35 bg-white/50 p-4 dark:bg-amethyst-900/45"
+                      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/35 bg-white/50 p-4 dark:bg-amethyst-900/45 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                     >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-foreground">{item.title}</span>
                           <Badge variant={isConnected ? "success" : "amethyst"}>
                             {isConnected ? t("connectedBadge") : t("disconnectedBadge")}
                           </Badge>
                         </div>
                         {isConnected ? (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="break-all text-xs text-muted-foreground">
                             <span dir="ltr">{item.conn?.email ?? userEmail}</span>
                             {item.conn?.connectedAt
                               ? ` · ${new Date(item.conn.connectedAt).toLocaleDateString(dateLocale)}`
@@ -667,22 +677,22 @@ export function SettingsSuite({
                     {sessions.map((s) => (
                       <li
                         key={s.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                        className="flex min-w-0 flex-col gap-2.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Monitor className="h-4 w-4 shrink-0 text-amethyst-400" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="truncate font-semibold text-foreground" dir="ltr">
+                        <div className="flex min-w-0 items-start gap-3 sm:items-center">
+                          <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-amethyst-400 sm:mt-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="max-w-full truncate font-semibold text-foreground" dir="ltr">
                                 {s.userAgent.slice(0, 56)}
                               </p>
                               {s.isCurrent ? (
-                                <Badge variant="success" className="text-[10px]">
+                                <Badge variant="success" className="shrink-0 text-[10px]">
                                   {t("currentBadge")}
                                 </Badge>
                               ) : null}
                             </div>
-                            <p className="text-[11px] text-muted-foreground" dir="ltr">
+                            <p className="break-all text-[11px] text-muted-foreground" dir="ltr">
                               IP: {s.ipAddress} ·{" "}
                               {new Date(s.lastUsedAt).toLocaleString(dateLocale)}
                             </p>

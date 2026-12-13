@@ -62,12 +62,16 @@ export function SelectMenu({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const estimatedHeight = Math.min(280, Math.max(88, options.length * 38 + (searchable ? 46 : 12)));
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
-    const width = Math.max(rect.width, 180);
-    const maxLeft = Math.max(8, window.innerWidth - width - 8);
-    const left = Math.min(Math.max(8, rect.left), maxLeft);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const estimatedHeight = Math.min(280, Math.max(88, options.length * 40 + (searchable ? 46 : 12)));
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const width = Math.min(Math.max(rect.width, 180), Math.max(160, vw - margin * 2));
+    const maxLeft = Math.max(margin, vw - width - margin);
+    const left = Math.min(Math.max(margin, rect.left), maxLeft);
     setCoords({
       top: openUp ? rect.top - 6 : rect.bottom + 6,
       left,
@@ -91,7 +95,7 @@ export function SelectMenu({
 
   useEffect(() => {
     if (!open) return;
-    function onDocPointerDown(e: MouseEvent) {
+    function onDocPointerDown(e: PointerEvent) {
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
@@ -99,11 +103,11 @@ export function SelectMenu({
     function onWindowChange() {
       updatePosition();
     }
-    document.addEventListener("mousedown", onDocPointerDown);
+    document.addEventListener("pointerdown", onDocPointerDown);
     window.addEventListener("resize", onWindowChange);
     window.addEventListener("scroll", onWindowChange, true);
     return () => {
-      document.removeEventListener("mousedown", onDocPointerDown);
+      document.removeEventListener("pointerdown", onDocPointerDown);
       window.removeEventListener("resize", onWindowChange);
       window.removeEventListener("scroll", onWindowChange, true);
     };
@@ -187,9 +191,10 @@ export function SelectMenu({
                 top: coords.top,
                 left: coords.left,
                 width: coords.width,
+                maxWidth: "calc(100vw - 24px)",
                 transform: coords.openUp ? "translateY(-100%)" : undefined,
               }}
-              className="z-[85] overflow-hidden rounded-xl border border-amethyst-300/40 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95"
+              className="z-[85] box-border overflow-hidden rounded-xl border border-amethyst-300/40 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95"
             >
               {searchable ? (
                 <div className="flex items-center gap-2 border-b border-border/30 px-2.5 py-2">

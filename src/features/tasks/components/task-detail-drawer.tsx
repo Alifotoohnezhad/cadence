@@ -341,7 +341,8 @@ export function TaskDetailDrawer({
       onClick={() => onCloseRef.current()}
     >
       <div
-        className="flex h-[90vh] w-full max-w-xl flex-col rounded-t-2xl border-t border-amethyst-300/35 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95 sm:h-full sm:rounded-none sm:rounded-s-2xl sm:border-s sm:border-t-0"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="flex h-[90dvh] w-full max-w-full min-w-0 flex-col overflow-hidden rounded-t-2xl border-t border-amethyst-300/35 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95 sm:h-[100dvh] sm:max-w-xl sm:rounded-none sm:rounded-s-2xl sm:border-s sm:border-t-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}

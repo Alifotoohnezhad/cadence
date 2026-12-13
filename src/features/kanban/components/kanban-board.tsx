@@ -326,6 +326,7 @@ export function KanbanBoard({
     [...initialTasks].sort((a, b) => a.position - b.position)
   );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialOpenTaskId);
   const [mobileColumn, setMobileColumn] = useState<TaskStatus>("todo");
   const [search, setSearch] = useState("");
@@ -570,6 +571,74 @@ export function KanbanBoard({
     }
   }
 
+  async function handleQuickStatusChange(taskId: string, nextStatus: TaskStatus) {
+    if (!canWork) return;
+    const target = tasks.find((item) => item.id === taskId);
+    if (!target || target.status === nextStatus) return;
+
+    if (nextStatus === "done" && requireManagerApproval && !canApprove) {
+      notify.error("taskMoveFailed");
+      return;
+    }
+
+    if (inFlightMoveRef.current.has(taskId)) return;
+    inFlightMoveRef.current.add(taskId);
+    setMovingTaskId(taskId);
+
+    const snapshot = tasks;
+    const originalStatus = target.status;
+    const destCount = tasks.filter((item) => item.status === nextStatus).length;
+
+    // Optimistic update
+    setTasks((prev) =>
+      prev.map((item) =>
+        item.id === taskId ? { ...item, status: nextStatus, position: destCount } : item
+      )
+    );
+
+    try {
+      const res = await apiFetch<{
+        task: { version: number; status: TaskStatus; position: number };
+      }>(`/api/workspaces/${workspaceId}/tasks/${taskId}/move`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: nextStatus,
+          position: destCount,
+          expectedVersion: target.version,
+        }),
+      });
+
+      setTasks((prev) =>
+        prev.map((item) =>
+          item.id === taskId
+            ? {
+                ...item,
+                status: res.task.status,
+                position: res.task.position,
+                version: res.task.version,
+              }
+            : item
+        )
+      );
+
+      if (res.task.status === "pending_approval" && originalStatus !== "pending_approval") {
+        dispatch(adjustPendingApprovals(1));
+        notify.success("taskSubmittedApproval");
+      } else if (originalStatus === "pending_approval" && res.task.status !== "pending_approval") {
+        dispatch(adjustPendingApprovals(-1));
+        notify.success("taskMoved");
+      } else {
+        notify.success("taskMoved");
+      }
+    } catch (error) {
+      setTasks(snapshot);
+      notify.apiError(error, "taskMoveFailed");
+    } finally {
+      inFlightMoveRef.current.delete(taskId);
+      setMovingTaskId(null);
+    }
+  }
+
   async function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
     if (newTitle.trim().length < 2) {
@@ -615,13 +684,21 @@ export function KanbanBoard({
     { value: "low", label: tPriority("low") },
   ];
 
+  const statusMoveOptions = COLUMN_META.map((col) => ({
+    value: col.status,
+    label: tStatus(col.status),
+    disabled: col.status === "done" && requireManagerApproval && !canApprove,
+  }));
+
   return (
-    <div className="space-y-6 animate-fade-up">
+    <div className="min-w-0 max-w-full space-y-5 animate-fade-up sm:space-y-6">
       {/* Board Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-4">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{projectName}</h1>
+            <h1 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+              {projectName}
+            </h1>
             {requireManagerApproval ? (
               <Badge variant="amethyst">
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -632,8 +709,8 @@ export function KanbanBoard({
           <p className="mt-1 text-xs text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="w-52">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+          <div className="min-w-0 sm:w-52">
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -643,22 +720,24 @@ export function KanbanBoard({
             />
           </div>
 
-          <div className="w-40">
-            <SelectMenu
-              size="sm"
-              ariaLabel={t("priorityLabel")}
-              value={priorityFilter}
-              onChange={setPriorityFilter}
-              options={priorityFilterOptions}
-            />
-          </div>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+              <SelectMenu
+                size="sm"
+                ariaLabel={t("priorityLabel")}
+                value={priorityFilter}
+                onChange={setPriorityFilter}
+                options={priorityFilterOptions}
+              />
+            </div>
 
-          {canCreateTask ? (
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" />
-              <span>{t("newTask")}</span>
-            </Button>
-          ) : null}
+            {canCreateTask ? (
+              <Button size="sm" onClick={() => setCreateOpen(true)} className="shrink-0">
+                <Plus className="h-4 w-4" />
+                <span>{t("newTask")}</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -712,22 +791,53 @@ export function KanbanBoard({
           ))}
         </div>
 
-        {/* Mobile Active Column Cards */}
+        {/* Mobile Active Column Cards — Dedicated Touch-Friendly Status Controls */}
         <div className="space-y-3 sm:hidden">
           {tasksByColumn[mobileColumn].length === 0 ? (
             <GlassCard className="py-10 text-center text-xs text-muted-foreground">
               {t("dropHere")}
             </GlassCard>
           ) : (
-            tasksByColumn[mobileColumn].map((task) => (
-              <div key={task.id} onClick={() => setSelectedTaskId(task.id)}>
-                <CardContent
-                  task={task}
-                  canWork={false}
-                  priorityLabel={tPriority(task.priority)}
-                />
-              </div>
-            ))
+            tasksByColumn[mobileColumn].map((task) => {
+              const isMoving = movingTaskId === task.id;
+              return (
+                <div
+                  key={task.id}
+                  className="space-y-2 rounded-xl"
+                >
+                  <div onClick={() => setSelectedTaskId(task.id)} className="cursor-pointer">
+                    <CardContent
+                      task={task}
+                      canWork={false}
+                      priorityLabel={tPriority(task.priority)}
+                    />
+                  </div>
+                  {canWork ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-2 rounded-xl border border-amethyst-300/25 bg-white/70 px-3 py-2 dark:border-amethyst-400/20 dark:bg-amethyst-900/60"
+                    >
+                      <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">
+                        {t("quickStatusLabel")}:
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <SelectMenu
+                          size="sm"
+                          ariaLabel={t("quickStatusLabel")}
+                          disabled={isMoving}
+                          value={task.status}
+                          onChange={(val) => void handleQuickStatusChange(task.id, val as TaskStatus)}
+                          options={statusMoveOptions}
+                        />
+                      </div>
+                      {isMoving ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amethyst-400" />
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </div>
 
@@ -854,11 +964,16 @@ export function KanbanBoard({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-2">
-            <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end sm:gap-2.5">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setCreateOpen(false)}
+              className="w-full sm:w-auto"
+            >
               {tCommon("cancel")}
             </Button>
-            <Button type="submit" disabled={creating}>
+            <Button type="submit" disabled={creating} className="w-full sm:w-auto">
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{t("createCta")}</span>
             </Button>

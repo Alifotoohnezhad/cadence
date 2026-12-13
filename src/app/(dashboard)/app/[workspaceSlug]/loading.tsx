@@ -1,8 +1,10 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 
-export default async function WorkspaceLoading() {
-  const tCommon = await getTranslations("common");
+export default function WorkspaceLoading() {
+  const tCommon = useTranslations("common");
 
   return (
     <div className="space-y-6 animate-fade-up" aria-busy="true" aria-live="polite">

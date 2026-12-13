@@ -1,10 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
-import { ShieldAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
+import { AccessDeniedCard } from "@/components/shared/access-denied-card";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
@@ -30,26 +26,15 @@ export default async function MembersPage({ params }: MembersPageProps) {
   const currentUserId = session.user.id;
 
   const { workspaceSlug } = await params;
-  const [access, tErrors, tNav] = await Promise.all([
-    requireWorkspaceAccess(workspaceSlug, session.user.id),
-    getTranslations("errors"),
-    getTranslations("nav"),
-  ]);
+  const access = await requireWorkspaceAccess(workspaceSlug, currentUserId);
 
   if (!hasPermission(access, "member:view")) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center px-4">
-        <GlassCard elevated className="max-w-md space-y-4 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-error/20 text-red-400">
-            <ShieldAlert className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold text-foreground">{tErrors("accessDeniedTitle")}</h1>
-          <p className="text-sm text-muted-foreground">{tErrors("membersForbiddenDesc")}</p>
-          <Button variant="glass" asChild>
-            <Link href={`/app/${access.workspaceSlug}`}>{tNav("overview")}</Link>
-          </Button>
-        </GlassCard>
-      </div>
+      <AccessDeniedCard
+        titleKey="accessDeniedTitle"
+        descKey="membersForbiddenDesc"
+        backHref={`/app/${access.workspaceSlug}`}
+      />
     );
   }
 
