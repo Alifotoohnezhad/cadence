@@ -1,27 +1,33 @@
 # Cadence — Multi-Tenant Project Management & Team Collaboration SaaS
 
-> Cadence is an open-source, production-grade multi-tenant Project Management SaaS built with Next.js 15 (App Router), TypeScript (strict), Tailwind CSS, and MongoDB (Mongoose). It supports English (LTR) and Persian (RTL), Dark & Light glassmorphic themes, Drag & Drop Kanban boards, 5-Role RBAC with custom member permission overrides, a Manager Task Approval workflow, dual Gregorian/Jalali calendars, and HttpOnly Access/Refresh token security.
+> Cadence is a production-deployed, bilingual (English LTR & Persian RTL) multi-tenant Project Management SaaS built with Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS, Redux Toolkit + RTK Query, Auth.js v5, Resend, and MongoDB Atlas (Mongoose 8). It features Dark & Light Royal Amethyst glassmorphic themes, Drag & Drop Kanban boards with dedicated mobile status controls, a centralized 18-permission 5-role RBAC engine with custom member overrides, a Manager Task Approval workflow, dual Gregorian/Jalali calendars, bilingual styled ExcelJS (.xlsx) & CSV exports, and HttpOnly Access/Refresh token security.
+
+## Live Deployment & Repository
+- Live App: https://cadence-murex-nine.vercel.app
+- Architecture Showcase: https://cadence-murex-nine.vercel.app/architecture
+- Runtime Health Endpoint: https://cadence-murex-nine.vercel.app/api/health
+- GitHub Repository: https://github.com/Alifotoohnezhad/cadence
 
 ## Core Architecture
-- Architecture: Modular Monolith, Feature-Oriented, Server-First Next.js App Router
+- Architecture: Modular Monolith, Feature-Oriented, Server-First Next.js App Router + Redux Toolkit / RTK Query
 - Multi-Tenancy: Strict workspace-scoped MongoDB queries (`workspaceId`) with server-enforced tenant membership checks (`requireWorkspaceAccess`)
-- Authentication & Session Security: Auth.js v5 (Google OAuth, GitHub OAuth, Credentials) paired with a BFF HttpOnly Dual-Token Engine (15-minute HS256 Access Token forwarded via `Authorization: Bearer` header + 7-day rotating SHA-256 hashed Refresh Token in MongoDB with reuse detection)
-- Authorization: Centralized 5-role RBAC policy engine (`owner`, `admin`, `manager`, `member`, `guest`) plus per-member Custom Permission Overrides (`canCreateAndAssignTasks`, `canApproveTasks`, `canCreateProjects`)
+- Authentication & Session Security: Auth.js v5 (`next-auth@5.0.0-beta.32`, Google OAuth + GitHub OAuth with PKCE/state + Credentials + Demo Login) paired with a BFF HttpOnly Dual-Token Engine (15-minute HS256 Access Token forwarded via `Authorization: Bearer` header + 7-day rotating SHA-256 hashed Refresh Token in MongoDB with reuse detection)
+- Authorization: Centralized 18-permission 5-role RBAC policy engine (`owner`, `admin`, `manager`, `member`, `guest`) plus per-member Custom Permission Overrides (`canCreateAndAssignTasks`, `canApproveTasks`, `canCreateProjects`) and server-side DTO privacy sanitization
 - Manager Approval Gate: Projects with `requireManagerApproval: true` lock direct `done` transitions for regular members; tasks flow through `pending_approval` for Manager sign-off (`Approve` or `Request Changes`)
+- Localization & Emails: Instant zero-reload EN LTR ↔ FA RTL switching (`ReactiveLocaleProvider`) and recipient-localized transactional emails via Resend
 
 ## Key Routes
 - `/` — Product overview, interactive Kanban preview, architecture highlights
-- `/login`, `/register`, `/forgot-password` — Authentication & One-Click Live Demo Workspace
+- `/architecture` — Pure SSG engineering architecture showcase
+- `/login`, `/register`, `/forgot-password`, `/reset-password` — Authentication (Google/GitHub OAuth, Credentials) & One-Click Live Demo Workspace
 - `/onboarding` — 3-step multi-tenant Workspace, Team Invitations, and First Project wizard
 - `/app/[workspaceSlug]` — Dashboard Overview & Live KPIs
 - `/app/[workspaceSlug]/projects` — Projects Directory & Project Kanban Boards
 - `/app/[workspaceSlug]/tasks` — My Tasks & Saved Filters
-- `/app/[workspaceSlug]/approvals` — Manager Task Approval Queue
+- `/app/[workspaceSlug]/approvals` — Manager Task Approval Queue (restricted to authorized approvers)
 - `/app/[workspaceSlug]/calendar` — Localized Gregorian (EN) & Jalali/Shamsi (FA) Calendar
-- `/app/[workspaceSlug]/analytics` — Team Workload, Velocity Analytics & CSV Export
+- `/app/[workspaceSlug]/analytics` — Team Workload, Velocity Analytics & Bilingual ExcelJS/CSV Exports
 - `/app/[workspaceSlug]/inbox` — Notification Center
-- `/app/[workspaceSlug]/members` — Team Members, RBAC Controls, Invitations & Immutable Audit Log
-- `/app/[workspaceSlug]/settings` — Profile, Workspace Settings, Theme Palettes & Active Sessions
-
-## Source Repository
-- GitHub: https://github.com/Alifotoohnezhad/cadence
+- `/app/[workspaceSlug]/members` — Team Members, RBAC Controls & Invitations
+- `/app/[workspaceSlug]/audit-logs` — Owner-Only Immutable Audit Logs Console & Export
+- `/app/[workspaceSlug]/settings` — Profile, Avatar Upload, Connected OAuth Accounts, Theme Palettes, Workspace Settings & Active Refresh Sessions

@@ -1,29 +1,42 @@
 # Cadence — Multi-Tenant Project Management & Team Collaboration SaaS
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-cadence--murex--nine.vercel.app-6A2FC8?style=for-the-badge&logo=vercel&logoColor=white)](https://cadence-murex-nine.vercel.app)
+[![Figma Design System](https://img.shields.io/badge/Figma-Bilingual_UI_Kit-9D71E8?style=for-the-badge&logo=figma&logoColor=white)](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf)
+
 [![Cadence CI](https://github.com/Alifotoohnezhad/cadence/actions/workflows/ci.yml/badge.svg)](https://github.com/Alifotoohnezhad/cadence/actions/workflows/ci.yml)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15_App_Router-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5_Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas_%2B_Mongoose_8-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Redux Toolkit](https://img.shields.io/badge/Redux_Toolkit-RTK_Query-764ABC?logo=redux&logoColor=white)](https://redux-toolkit.js.org/)
 [![Vitest](https://img.shields.io/badge/Tests-47_Unit_%2B_31_RBAC_E2E-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Figma Design](https://img.shields.io/badge/Figma-Bilingual_UI_Kit-6A2FC8?logo=figma&logoColor=white)](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf)
 [![License: MIT](https://img.shields.io/badge/License-MIT-9D71E8.svg)](./LICENSE)
 
-**Cadence** is a production-grade, bilingual (**English LTR & Persian RTL**) multi-tenant Project Management & Team Collaboration SaaS engineered with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **Redux Toolkit + RTK Query**, **Auth.js v5**, and **MongoDB / Mongoose**.
+**Cadence** is a live, production-deployed, bilingual (**English LTR & Persian RTL**) multi-tenant Project Management & Team Collaboration SaaS engineered with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **Redux Toolkit + RTK Query**, **Auth.js v5 (Google & GitHub OAuth)**, **Resend**, and **MongoDB Atlas / Mongoose**.
 
-> **Design System:** Complete bilingual (EN LTR / FA RTL · Dark & Light · Desktop/Tablet/Mobile) Royal Amethyst Glassmorphism UI Kit in [Figma](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf).  
-> **Architecture Reference:** Deep-dive architectural decisions, threat model, and RBAC matrix in [ARCHITECTURE.md](./ARCHITECTURE.md) and [OAUTH_AND_RBAC_PRODUCTION_FA.md](./OAUTH_AND_RBAC_PRODUCTION_FA.md).
+- **Live Production App:** [https://cadence-murex-nine.vercel.app](https://cadence-murex-nine.vercel.app)
+- **Architecture Showcase (SSG):** [https://cadence-murex-nine.vercel.app/architecture](https://cadence-murex-nine.vercel.app/architecture)
+- **Live Health Diagnostics:** [https://cadence-murex-nine.vercel.app/api/health](https://cadence-murex-nine.vercel.app/api/health)
+- **Bilingual Figma UI Kit:** [Royal Amethyst EN/FA · Dark & Light](https://www.figma.com/design/vMX16b880Wbk3nxJoHh1gf)
+
+---
+
+## Try It Live (60-Second Walkthrough)
+
+1. Open [cadence-murex-nine.vercel.app/login](https://cadence-murex-nine.vercel.app/login) and click **Try Instant Demo Workspace** (or sign in directly with **Google** or **GitHub**).
+2. Click the **EN | فا** toggle in the header to test **zero-reload (< 16ms) English LTR ↔ Persian RTL** switching across the entire app, including Gregorian ↔ Jalali/Shamsi dates.
+3. Open **Projects → Kanban Board** to test desktop drag-and-drop (`@dnd-kit`), mobile touch-safe quick status controls, flicker-free Task Detail Drawer, and the **Manager Approval Gate**.
+4. Visit **Approvals**, **Analytics** (styled bilingual ExcelJS `.xlsx` & UTF-8 CSV exports), **Members & RBAC**, **Owner Audit Logs**, and **Settings** (theme palettes, avatar upload, connected OAuth accounts, active refresh sessions).
 
 ---
 
 ## Key Engineering Highlights
 
-### 1. Multi-Tenant Workspace Isolation & Granular 5-Role RBAC
+### 1. Multi-Tenant Workspace Isolation & Granular 18-Permission RBAC
 - **Strict Tenant Boundaries:** Every domain entity (`Project`, `Task`, `Comment`, `Notification`, `ActivityLog`, `Invitation`, `Membership`) is scoped by an indexed `workspaceId` verified server-side via `requireWorkspaceAccess()`. Cross-tenant probing returns `403` / `404`.
 - **18-Permission Centralized RBAC Matrix (`src/lib/permissions/rbac.ts`):** Single source of truth enforced across Server Components, API Route Handlers, MongoDB queries, Sidebar navigation, and `⌘K` Command Menu for `Owner`, `Admin`, `Manager`, `Member`, and `Guest` roles — plus per-member custom overrides (`canCreateAndAssignTasks`, `canApproveTasks`, `canCreateProjects`).
-- **Field-Level Privacy Sanitization:** Teammate private emails, workspace admin settings, pending invitations, and other employees' approval notes are redacted server-side (`sanitizeUserRefForActor`, `canViewTaskItem`) before data ever leaves the API.
+- **Field-Level Privacy Sanitization:** Teammate private emails, workspace admin settings, pending invitations, and other employees' approval notes are redacted server-side (`sanitizeUserRefForActor`, `canViewTaskItem`) before data leaves the API.
 - **Owner-Only Audit Logs Console:** Immutable workspace activity history with filtering by actor role & entity type and Owner-only XLSX/CSV export.
 
 ### 2. Manager Task Approval Workflow & Commercial-Grade Kanban
@@ -59,8 +72,8 @@
 | **Forms & Validation** | React Hook Form, Zod (shared client & server schemas) |
 | **Kanban, Charts & Exports** | `@dnd-kit/core`, `@dnd-kit/sortable`, Recharts, ExcelJS |
 | **i18n & Calendars** | `next-intl`, custom `ReactiveLocaleProvider`, `date-fns`, `date-fns-jalali` |
-| **Backend, Auth & Database** | Next.js Route Handlers & Edge Middleware, MongoDB + Mongoose 8, Auth.js v5 (`next-auth@5.0.0-beta.32`), `bcryptjs`, Resend HTTP API, Pino |
-| **Testing & CI/CD** | Vitest, React Testing Library, Playwright, ESLint, Prettier, Husky + lint-staged, GitHub Actions CI |
+| **Backend, Auth & Database** | Next.js Route Handlers & Edge Middleware, MongoDB Atlas + Mongoose 8, Auth.js v5 (`next-auth@5.0.0-beta.32`), `bcryptjs`, Resend HTTP API, Pino |
+| **Deployment, Testing & CI/CD** | Vercel, Vitest, React Testing Library, Playwright, ESLint, Prettier, Husky + lint-staged, GitHub Actions CI |
 
 ---
 
@@ -69,9 +82,15 @@
 ```text
 cadence/
 ├── .github/workflows/ci.yml        # CI Quality Gates (typecheck, lint, tests, build, audit)
+├── docs/
+│   ├── architecture/decisions/     # ADR-001 (Modular Monolith, Multi-Tenancy & Dual-Token BFF)
+│   ├── security/                   # 18-Permission Authorization Matrix & OWASP Threat Model
+│   └── reports/                    # Detailed Engineering Audits (RBAC, Auth, Performance, Redux, SEO, Tests)
 ├── messages/
 │   ├── en.json                     # English (LTR) translation catalog (100% key parity)
 │   └── fa.json                     # Persian (RTL) translation catalog (100% key parity)
+├── public/
+│   └── llms.txt                    # Machine-readable architecture summary for AI crawlers
 ├── scripts/
 │   ├── clean-next.mjs              # Safe prebuild .next cleaner (Windows-safe)
 │   ├── verify-prod-build.mjs       # Prestart routes-manifest integrity verifier
@@ -83,10 +102,10 @@ cadence/
 │   │   │                           # approvals, inbox, calendar, analytics, members, audit-logs, settings
 │   │   ├── api/                    # 26+ REST Route Handlers (auth, users, workspaces, tasks, approvals, export, health)
 │   │   ├── architecture/           # Pure SSG engineering architecture showcase
-│   │   ├── globals.css             # Base styles, glassmorphism surfaces & safe-area rules
+│   │   ├── opengraph-image.tsx     # Dynamic branded OpenGraph & Twitter social preview card
 │   │   ├── layout.tsx              # Root layout, viewport metadata, ReactiveLocaleProvider & AppProviders
 │   │   ├── page.tsx                # SEO-optimized landing page + JSON-LD structured data
-│   │   ├── robots.ts & sitemap.ts  # Dynamic SEO indexing (private /app routes strictly noindex)
+│   │   └── robots.ts & sitemap.ts  # Dynamic SEO indexing (private /app routes strictly noindex)
 │   ├── components/
 │   │   ├── layout/                 # AppShell, Breadcrumbs, CommandMenu (⌘K), LanguageSwitcher, ThemeToggle
 │   │   ├── shared/                 # AccessDeniedCard, WorkspaceAccessFallback, JsonLd
@@ -116,9 +135,9 @@ cadence/
 │   │   ├── notifications/          # Memoized centralized useNotify() toast hook
 │   │   ├── permissions/            # Centralized 18-permission 5-role RBAC & DTO sanitizer (rbac.ts)
 │   │   ├── security/               # Sliding-window rate limiter
-│   │   ├── seo/                    # Private noindex & public localized metadata helpers
+│   │   ├── seo/                    # Private noindex, public localized metadata & OG card renderer
 │   │   └── env.ts                  # Zod env validation & secret-free runtime diagnostics
-│   ├── models/                     # 11 Mongoose models (User, Workspace, Membership, Project, Task, Comment,
+│   ├── models/                     # 12 Mongoose models (User, Workspace, Membership, Project, Task, Comment,
 │   │                               # Notification, ActivityLog, Invitation, RefreshSession, PasswordResetToken, EmailLog)
 │   ├── providers/                  # ReactiveLocaleProvider & AppProviders (Redux, Theme, Sonner)
 │   ├── store/                      # Redux Toolkit store, typed hooks, domain slices & RTK Query API
@@ -130,7 +149,17 @@ cadence/
 
 ---
 
-## Getting Started
+## Documentation & Engineering Audits
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, multi-tenancy, dual-token auth, Redux + i18n architecture
+- [docs/architecture/decisions/ADR-001-modular-monolith-and-tenancy.md](./docs/architecture/decisions/ADR-001-modular-monolith-and-tenancy.md) — Core ADR
+- [docs/security/authorization-matrix.md](./docs/security/authorization-matrix.md) — 18-permission 5-role RBAC specification
+- [docs/security/threat-model.md](./docs/security/threat-model.md) — OWASP threat model & implemented defenses
+- [docs/reports/](./docs/reports/) — Complete security, OAuth/RBAC, performance, Redux, email, SEO, and QA audit reports
+
+---
+
+## Getting Started Locally
 
 1. **Install dependencies:**
    ```bash
@@ -163,4 +192,4 @@ cadence/
 
 - **Static Analysis:** `tsc --noEmit` (0 errors) and `next lint` (0 errors, 0 warnings).
 - **Unit & Security Tests (Vitest):** 47/47 passing across 8 suites (RBAC 5-role matrix & field redaction, OAuth env diagnostics, JWT & rate-limiting security, Redux store & optimistic sync, EN/FA i18n parity, localized email templates, and real ExcelJS XLSX/CSV buffer parsing).
-- **Live Production Verification:** Clean `next build` + live `next start` verified against MongoDB Atlas across 31 multi-role RBAC & negative security scenarios (Owner, Admin, Manager, Employee, Guest, Unauthenticated) plus headless browser responsive checks at `375×812` mobile & `1280×800` desktop with zero console errors.
+- **Live Production Verification:** Deployed on **Vercel** + **MongoDB Atlas** with verified Google OAuth, GitHub OAuth, and Resend transactional emails, 31 multi-role RBAC & negative security checks (Owner, Admin, Manager, Employee, Guest, Unauthenticated), and responsive browser QA at `375×812` mobile & `1280×800` desktop with zero console errors.
