@@ -19,10 +19,12 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { apiFetch } from "@/lib/http/api-client";
+import type { PermissionAction } from "@/lib/permissions/rbac";
 
 interface CommandMenuProps {
   workspaceId: string;
   workspaceSlug: string;
+  permissions?: PermissionAction[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -36,6 +38,7 @@ interface SearchResults {
 export function CommandMenu({
   workspaceId,
   workspaceSlug,
+  permissions = [],
   open,
   onOpenChange,
 }: CommandMenuProps) {
@@ -78,15 +81,22 @@ export function CommandMenu({
     router.push(href);
   };
 
+  const permSet = new Set<PermissionAction>(permissions);
   const quickNav = [
     { label: tNav("overview"), href: `/app/${workspaceSlug}`, icon: LayoutDashboard },
     { label: tNav("projects"), href: `/app/${workspaceSlug}/projects`, icon: FolderKanban },
     { label: tNav("myTasks"), href: `/app/${workspaceSlug}/tasks`, icon: CheckSquare },
-    { label: tNav("approvals"), href: `/app/${workspaceSlug}/approvals`, icon: ShieldCheck },
+    ...(permSet.has("approvals:view_queue")
+      ? [{ label: tNav("approvals"), href: `/app/${workspaceSlug}/approvals`, icon: ShieldCheck }]
+      : []),
     { label: tNav("calendar"), href: `/app/${workspaceSlug}/calendar`, icon: CalendarDays },
-    { label: tNav("analytics"), href: `/app/${workspaceSlug}/analytics`, icon: BarChart3 },
+    ...(permSet.has("analytics:view")
+      ? [{ label: tNav("analytics"), href: `/app/${workspaceSlug}/analytics`, icon: BarChart3 }]
+      : []),
     { label: tNav("inbox"), href: `/app/${workspaceSlug}/inbox`, icon: Bell },
-    { label: tNav("members"), href: `/app/${workspaceSlug}/members`, icon: Users },
+    ...(permSet.has("member:view")
+      ? [{ label: tNav("members"), href: `/app/${workspaceSlug}/members`, icon: Users }]
+      : []),
     { label: tNav("settings"), href: `/app/${workspaceSlug}/settings`, icon: Settings },
   ];
 

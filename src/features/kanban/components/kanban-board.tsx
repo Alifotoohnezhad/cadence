@@ -1,20 +1,31 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import {
+  closestCorners,
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
-  useDraggable,
+  MouseSensor,
+  pointerWithin,
+  TouchSensor,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   AlertTriangle,
@@ -26,18 +37,19 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { apiFetch } from "@/lib/http/api-client";
 import { useNotify } from "@/lib/notifications/use-notify";
 import { useAppDispatch } from "@/store/hooks";
 import { adjustPendingApprovals } from "@/store/slices/workspace.slice";
 import type { TaskItemDTO, UserSummaryDTO } from "@/features/tasks/types";
-import type { TaskPriority, TaskStatus } from "@/types/domain";
+import { TASK_STATUSES, type TaskPriority, type TaskStatus } from "@/types/domain";
 
 const LazyTaskDetailDrawer = dynamic(
   () => import("@/features/tasks/components/task-detail-drawer").then((m) => m.TaskDetailDrawer),
@@ -57,17 +69,19 @@ interface KanbanBoardProps {
   initialOpenTaskId?: string | null;
 }
 
-const COLUMNS: Array<{
-  status: TaskStatus;
-  title: string;
-  dotClass: string;
-}> = [
-  { status: "backlog", title: "Backlog", dotClass: "bg-slate-400" },
-  { status: "todo", title: "Todo", dotClass: "bg-amethyst-400" },
-  { status: "in_progress", title: "In Progress", dotClass: "bg-blue-400" },
-  { status: "pending_approval", title: "Pending Approval", dotClass: "bg-amber-400" },
-  { status: "done", title: "Done", dotClass: "bg-emerald-400" },
+const COLUMN_META: Array<{ status: TaskStatus; dotClass: string }> = [
+  { status: "backlog", dotClass: "bg-slate-400" },
+  { status: "todo", dotClass: "bg-amethyst-400" },
+  { status: "in_progress", dotClass: "bg-blue-400" },
+  { status: "pending_approval", dotClass: "bg-amber-400" },
+  { status: "done", dotClass: "bg-emerald-400" },
 ];
+
+const COLUMN_IDS = new Set<string>(TASK_STATUSES);
+
+function isColumnId(id: string): id is TaskStatus {
+  return COLUMN_IDS.has(id);
+}
 
 function priorityBadgeVariant(priority: TaskPriority) {
   if (priority === "urgent") return "danger" as const;
@@ -76,32 +90,27 @@ function priorityBadgeVariant(priority: TaskPriority) {
   return "amethyst" as const;
 }
 
-function KanbanCard({
+function CardContent({
   task,
-  canWork,
   priorityLabel,
-  onSelect,
+  dragHandleProps,
+  canWork,
+  isOverlay = false,
 }: {
   task: TaskItemDTO;
-  canWork: boolean;
   priorityLabel: string;
-  onSelect: (id: string) => void;
+  dragHandleProps?: Record<string, unknown>;
+  canWork: boolean;
+  isOverlay?: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: task.id,
-    disabled: !canWork,
-  });
-
-  const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined;
   const doneSubs = task.subtasks.filter((s) => s.completed).length;
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      onClick={() => onSelect(task.id)}
-      className={`group cursor-pointer rounded-xl border border-amethyst-300/35 bg-white/85 p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-amethyst-400/70 hover:shadow-amethyst-glow dark:border-amethyst-400/25 dark:bg-amethyst-800/80 ${
-        isDragging ? "opacity-40" : ""
+      className={`group rounded-xl border bg-white/90 p-3.5 dark:bg-amethyst-800/85 ${
+        isOverlay
+          ? "rotate-[1deg] border-amethyst-400 shadow-2xl ring-2 ring-amethyst-400/40"
+          : "border-amethyst-300/35 shadow-sm hover:border-amethyst-400/70 dark:border-amethyst-400/25"
       }`}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
@@ -111,11 +120,10 @@ function KanbanCard({
         {canWork ? (
           <button
             type="button"
-            {...listeners}
-            {...attributes}
+            {...dragHandleProps}
             onClick={(e) => e.stopPropagation()}
             aria-label="Drag task card"
-            className="cursor-grab rounded p-0.5 text-muted-foreground/70 hover:text-foreground active:cursor-grabbing"
+            className="cursor-grab touch-none rounded p-1 text-muted-foreground/70 hover:bg-amethyst-600/15 hover:text-foreground active:cursor-grabbing"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -142,7 +150,7 @@ function KanbanCard({
             </span>
           ) : null}
           {task.dueDate ? (
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1" dir="ltr">
               <Calendar className="h-3 w-3" />
               {task.dueDate.slice(5, 10)}
             </span>
@@ -161,6 +169,47 @@ function KanbanCard({
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SortableKanbanCard({
+  task,
+  canWork,
+  priorityLabel,
+  onSelect,
+}: {
+  task: TaskItemDTO;
+  canWork: boolean;
+  priorityLabel: string;
+  onSelect: (id: string) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    disabled: !canWork,
+    data: { type: "task", status: task.status },
+  });
+
+  // Never mix Tailwind `transition-all` with dnd-kit transform — use dnd-kit's native transition only
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.3 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      onClick={() => onSelect(task.id)}
+      className="cursor-pointer select-none"
+    >
+      <CardContent
+        task={task}
+        priorityLabel={priorityLabel}
+        canWork={canWork}
+        dragHandleProps={{ ...attributes, ...listeners }}
+      />
     </div>
   );
 }
@@ -188,14 +237,19 @@ function KanbanColumn({
   getPriorityLabel: (p: TaskPriority) => string;
   onSelectTask: (id: string) => void;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: status });
+  const { setNodeRef, isOver } = useDroppable({
+    id: status,
+    data: { type: "column", status },
+  });
+
+  const itemIds = useMemo(() => tasks.map((t) => t.id), [tasks]);
 
   return (
     <div
       ref={setNodeRef}
-      className={`flex min-h-[420px] w-[285px] shrink-0 flex-col rounded-2xl border p-3.5 transition-colors ${
+      className={`flex min-h-[440px] w-[290px] shrink-0 flex-col rounded-2xl border p-3.5 transition-colors duration-150 ${
         isOver
-          ? "border-amethyst-400 bg-amethyst-600/15"
+          ? "border-amethyst-400 bg-amethyst-600/15 ring-1 ring-amethyst-400/35"
           : "border-amethyst-300/30 bg-white/45 dark:border-amethyst-400/20 dark:bg-amethyst-900/50"
       }`}
     >
@@ -214,25 +268,40 @@ function KanbanColumn({
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5">
-        {tasks.map((task) => (
-          <KanbanCard
-            key={task.id}
-            task={task}
-            canWork={canWork}
-            priorityLabel={getPriorityLabel(task.priority)}
-            onSelect={onSelectTask}
-          />
-        ))}
-        {tasks.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/35 p-4 text-center text-xs text-muted-foreground/70">
-            {dropHereLabel}
-          </div>
-        ) : null}
-      </div>
+      <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+        <div className="flex flex-1 flex-col gap-2.5">
+          {tasks.map((task) => (
+            <SortableKanbanCard
+              key={task.id}
+              task={task}
+              canWork={canWork}
+              priorityLabel={getPriorityLabel(task.priority)}
+              onSelect={onSelectTask}
+            />
+          ))}
+          {tasks.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/35 p-4 text-center text-xs text-muted-foreground/70">
+              {dropHereLabel}
+            </div>
+          ) : null}
+        </div>
+      </SortableContext>
     </div>
   );
 }
+
+/**
+ * Pointer-first collision detection: uses exact pointer hit (`pointerWithin`)
+ * when cursor is inside a column or card, falling back cleanly to `closestCorners`.
+ * Eliminates unpredictable column jumps on horizontal Kanban boards.
+ */
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+  const pointerCollisions = pointerWithin(args);
+  if (pointerCollisions.length > 0) {
+    return pointerCollisions;
+  }
+  return closestCorners(args);
+};
 
 export function KanbanBoard({
   workspaceId,
@@ -252,12 +321,24 @@ export function KanbanBoard({
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("statuses");
   const tPriority = useTranslations("priorities");
-  const [tasks, setTasks] = useState<TaskItemDTO[]>(initialTasks);
+
+  const [tasks, setTasks] = useState<TaskItemDTO[]>(() =>
+    [...initialTasks].sort((a, b) => a.position - b.position)
+  );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialOpenTaskId);
   const [mobileColumn, setMobileColumn] = useState<TaskStatus>("todo");
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
+
+  // Snapshot taken at drag start for reliable cross-column rollback & original status comparison
+  const dragOriginRef = useRef<{
+    snapshot: TaskItemDTO[];
+    originalStatus: TaskStatus;
+    originalPosition: number;
+    version: number;
+  } | null>(null);
+  const inFlightMoveRef = useRef<Set<string>>(new Set());
 
   // New Task Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -269,9 +350,11 @@ export function KanbanBoard({
   const [newDueDate, setNewDueDate] = useState("");
   const [creating, setCreating] = useState(false);
 
+  // Precision sensors preventing accidental drag during clicks or scrolling
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor)
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
   const refreshBoard = useCallback(async () => {
@@ -279,73 +362,211 @@ export function KanbanBoard({
       const res = await apiFetch<{ tasks: TaskItemDTO[] }>(
         `/api/workspaces/${workspaceId}/tasks?projectId=${projectId}&limit=100`
       );
-      setTasks(res.tasks);
+      setTasks(res.tasks.sort((a, b) => a.position - b.position));
     } catch {
       // Keep current optimistic board state if background refresh fails
     }
   }, [workspaceId, projectId]);
 
-  const filteredTasks = tasks.filter((t) => {
-    const matchesSearch =
-      !search.trim() || t.title.toLowerCase().includes(search.toLowerCase());
-    const matchesPriority = priorityFilter === "all" || t.priority === priorityFilter;
-    return matchesSearch && matchesPriority;
-  });
+  const handleCloseDrawer = useCallback(() => {
+    setSelectedTaskId(null);
+  }, []);
 
-  const activeTask = activeTaskId ? tasks.find((t) => t.id === activeTaskId) ?? null : null;
+  const filteredTasks = useMemo(
+    () =>
+      tasks.filter((item) => {
+        const matchesSearch =
+          !search.trim() || item.title.toLowerCase().includes(search.trim().toLowerCase());
+        const matchesPriority = priorityFilter === "all" || item.priority === priorityFilter;
+        return matchesSearch && matchesPriority;
+      }),
+    [tasks, search, priorityFilter]
+  );
+
+  const tasksByColumn = useMemo(() => {
+    const map: Record<TaskStatus, TaskItemDTO[]> = {
+      backlog: [],
+      todo: [],
+      in_progress: [],
+      pending_approval: [],
+      done: [],
+    };
+    for (const item of filteredTasks) {
+      map[item.status].push(item);
+    }
+    return map;
+  }, [filteredTasks]);
+
+  const activeTask = activeTaskId ? tasks.find((item) => item.id === activeTaskId) ?? null : null;
+  const selectedTaskPreview = selectedTaskId
+    ? tasks.find((item) => item.id === selectedTaskId) ?? null
+    : null;
+
+  function findContainer(id: string, list: TaskItemDTO[]): TaskStatus | null {
+    if (isColumnId(id)) return id;
+    return list.find((item) => item.id === id)?.status ?? null;
+  }
 
   function handleDragStart(event: DragStartEvent) {
-    setActiveTaskId(String(event.active.id));
+    const id = String(event.active.id);
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    setActiveTaskId(id);
+    dragOriginRef.current = {
+      snapshot: tasks,
+      originalStatus: task.status,
+      originalPosition: tasks.filter((x) => x.status === task.status).findIndex((x) => x.id === id),
+      version: task.version,
+    };
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    const { active, over } = event;
+    if (!over) return;
+
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId === overId) return;
+
+    setTasks((prev) => {
+      const activeContainer = findContainer(activeId, prev);
+      const overContainer = findContainer(overId, prev);
+      if (!activeContainer || !overContainer || activeContainer === overContainer) {
+        return prev;
+      }
+
+      const activeItem = prev.find((item) => item.id === activeId);
+      if (!activeItem) return prev;
+
+      const withoutActive = prev.filter((item) => item.id !== activeId);
+      const updatedActive: TaskItemDTO = { ...activeItem, status: overContainer };
+
+      if (isColumnId(overId)) {
+        return [...withoutActive, updatedActive];
+      }
+
+      const overIdx = withoutActive.findIndex((item) => item.id === overId);
+      if (overIdx === -1) return [...withoutActive, updatedActive];
+
+      const next = [...withoutActive];
+      next.splice(overIdx, 0, updatedActive);
+      return next;
+    });
+  }
+
+  function handleDragCancel() {
+    setActiveTaskId(null);
+    if (dragOriginRef.current) {
+      setTasks(dragOriginRef.current.snapshot);
+      dragOriginRef.current = null;
+    }
   }
 
   async function handleDragEnd(event: DragEndEvent) {
     setActiveTaskId(null);
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
+
     const { active, over } = event;
-    if (!over) return;
+    if (!over || !origin) {
+      if (origin) setTasks(origin.snapshot);
+      return;
+    }
 
-    const draggedId = String(active.id);
-    const targetStatus = String(over.id) as TaskStatus;
-    const currentTask = tasks.find((t) => t.id === draggedId);
-    if (!currentTask || currentTask.status === targetStatus) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
 
-    // Optimistic UI update
-    const previousSnapshot = tasks;
-    setTasks((prev) =>
-      prev.map((t) => (t.id === draggedId ? { ...t, status: targetStatus } : t))
+    let finalTasks = tasks;
+    const activeContainer = findContainer(activeId, finalTasks);
+    const overContainer = findContainer(overId, finalTasks);
+
+    if (!activeContainer || !overContainer) {
+      setTasks(origin.snapshot);
+      return;
+    }
+
+    // Within-column reordering
+    if (activeContainer === overContainer && activeId !== overId && !isColumnId(overId)) {
+      const colTasks = finalTasks.filter((item) => item.status === activeContainer);
+      const oldIdx = colTasks.findIndex((item) => item.id === activeId);
+      const newIdx = colTasks.findIndex((item) => item.id === overId);
+      if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
+        const reorderedCol = arrayMove(colTasks, oldIdx, newIdx).map((item, idx) => ({
+          ...item,
+          position: idx,
+        }));
+        finalTasks = [
+          ...finalTasks.filter((item) => item.status !== activeContainer),
+          ...reorderedCol,
+        ];
+        setTasks(finalTasks);
+      }
+    } else {
+      // Re-index positions cleanly in destination column
+      let idx = 0;
+      finalTasks = finalTasks.map((item) =>
+        item.status === activeContainer ? { ...item, position: idx++ } : item
+      );
+      setTasks(finalTasks);
+    }
+
+    const finalColTasks = finalTasks.filter((item) => item.status === activeContainer);
+    const targetPosition = Math.max(
+      0,
+      finalColTasks.findIndex((item) => item.id === activeId)
     );
 
+    if (
+      activeContainer === origin.originalStatus &&
+      targetPosition === origin.originalPosition
+    ) {
+      return;
+    }
+
+    if (inFlightMoveRef.current.has(activeId)) {
+      return;
+    }
+    inFlightMoveRef.current.add(activeId);
+
     try {
-      const res = await apiFetch<{ task: { version: number; status: TaskStatus } }>(
-        `/api/workspaces/${workspaceId}/tasks/${draggedId}/move`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: targetStatus,
-            position: 0,
-            expectedVersion: currentTask.version,
-          }),
-        }
-      );
+      const res = await apiFetch<{
+        task: { version: number; status: TaskStatus; position: number };
+      }>(`/api/workspaces/${workspaceId}/tasks/${activeId}/move`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: activeContainer,
+          position: targetPosition,
+          expectedVersion: origin.version,
+        }),
+      });
 
       setTasks((prev) =>
-        prev.map((t) =>
-          t.id === draggedId ? { ...t, status: res.task.status, version: res.task.version } : t
+        prev.map((item) =>
+          item.id === activeId
+            ? {
+                ...item,
+                status: res.task.status,
+                position: res.task.position,
+                version: res.task.version,
+              }
+            : item
         )
       );
 
-      if (res.task.status === "pending_approval" && currentTask.status !== "pending_approval") {
+      if (res.task.status === "pending_approval" && origin.originalStatus !== "pending_approval") {
         dispatch(adjustPendingApprovals(1));
         notify.success("taskSubmittedApproval");
       } else if (
-        currentTask.status === "pending_approval" &&
+        origin.originalStatus === "pending_approval" &&
         res.task.status !== "pending_approval"
       ) {
         dispatch(adjustPendingApprovals(-1));
       }
     } catch (error) {
-      // Automatic Optimistic Rollback on 403 MANAGER_APPROVAL_REQUIRED or 409 conflict
-      setTasks(previousSnapshot);
+      setTasks(origin.snapshot);
       notify.apiError(error, "taskMoveFailed");
+    } finally {
+      inFlightMoveRef.current.delete(activeId);
     }
   }
 
@@ -386,6 +607,14 @@ export function KanbanBoard({
     }
   }
 
+  const priorityFilterOptions = [
+    { value: "all", label: t("allPriorities") },
+    { value: "urgent", label: tPriority("urgent") },
+    { value: "high", label: tPriority("high") },
+    { value: "medium", label: tPriority("medium") },
+    { value: "low", label: tPriority("low") },
+  ];
+
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Board Header */}
@@ -414,18 +643,15 @@ export function KanbanBoard({
             />
           </div>
 
-          <select
-            aria-label={t("priorityLabel")}
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
-          >
-            <option value="all">{t("allPriorities")}</option>
-            <option value="urgent">{tPriority("urgent")}</option>
-            <option value="high">{tPriority("high")}</option>
-            <option value="medium">{tPriority("medium")}</option>
-            <option value="low">{tPriority("low")}</option>
-          </select>
+          <div className="w-40">
+            <SelectMenu
+              size="sm"
+              ariaLabel={t("priorityLabel")}
+              value={priorityFilter}
+              onChange={setPriorityFilter}
+              options={priorityFilterOptions}
+            />
+          </div>
 
           {canCreateTask ? (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -436,10 +662,10 @@ export function KanbanBoard({
         </div>
       </div>
 
-      {/* Mobile Responsive Column Tabs (Figma 03 · Responsive Mobile Kanban) */}
+      {/* Mobile Responsive Column Tabs */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 sm:hidden">
-        {COLUMNS.map((col) => {
-          const count = filteredTasks.filter((tItem) => tItem.status === col.status).length;
+        {COLUMN_META.map((col) => {
+          const count = tasksByColumn[col.status].length;
           return (
             <button
               key={col.status}
@@ -459,10 +685,17 @@ export function KanbanBoard({
         })}
       </div>
 
-      {/* Horizontal Scrollable Drag & Drop Board */}
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      {/* Sortable Drag & Drop Board */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={kanbanCollisionDetection}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragCancel={handleDragCancel}
+        onDragEnd={handleDragEnd}
+      >
         <div className="hidden gap-4 overflow-x-auto pb-4 sm:flex">
-          {COLUMNS.map((col) => (
+          {COLUMN_META.map((col) => (
             <KanbanColumn
               key={col.status}
               status={col.status}
@@ -471,7 +704,7 @@ export function KanbanBoard({
               lockedForUser={col.status === "done" && requireManagerApproval && !canApprove}
               lockedTooltip={t("lockedTooltip")}
               dropHereLabel={t("dropHere")}
-              tasks={filteredTasks.filter((tItem) => tItem.status === col.status)}
+              tasks={tasksByColumn[col.status]}
               canWork={canWork}
               getPriorityLabel={(p) => tPriority(p)}
               onSelectTask={setSelectedTaskId}
@@ -481,173 +714,157 @@ export function KanbanBoard({
 
         {/* Mobile Active Column Cards */}
         <div className="space-y-3 sm:hidden">
-          {filteredTasks.filter((tItem) => tItem.status === mobileColumn).length === 0 ? (
+          {tasksByColumn[mobileColumn].length === 0 ? (
             <GlassCard className="py-10 text-center text-xs text-muted-foreground">
               {t("dropHere")}
             </GlassCard>
           ) : (
-            filteredTasks
-              .filter((tItem) => tItem.status === mobileColumn)
-              .map((task) => (
-                <KanbanCard
-                  key={task.id}
+            tasksByColumn[mobileColumn].map((task) => (
+              <div key={task.id} onClick={() => setSelectedTaskId(task.id)}>
+                <CardContent
                   task={task}
-                  canWork={canWork}
+                  canWork={false}
                   priorityLabel={tPriority(task.priority)}
-                  onSelect={setSelectedTaskId}
                 />
-              ))
+              </div>
+            ))
           )}
         </div>
 
-        <DragOverlay>
+        <DragOverlay dropAnimation={null}>
           {activeTask ? (
-            <div className="w-[260px] rounded-xl border border-amethyst-400 bg-amethyst-800/95 p-3.5 shadow-amethyst-glow">
-              <p className="text-sm font-semibold text-white">{activeTask.title}</p>
+            <div className="w-[274px]">
+              <CardContent
+                task={activeTask}
+                priorityLabel={tPriority(activeTask.priority)}
+                canWork={canWork}
+                isOverlay
+              />
             </div>
           ) : null}
         </DragOverlay>
       </DndContext>
 
-      {/* Lazy-Loaded Task Detail Slide-Over */}
+      {/* Flicker-Free Task Detail Drawer */}
       {selectedTaskId ? (
         <LazyTaskDetailDrawer
           workspaceId={workspaceId}
           taskId={selectedTaskId}
+          initialTaskPreview={selectedTaskPreview}
           canApprove={canApprove}
           canDelete={canCreateTask}
           canWork={canWork}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={handleCloseDrawer}
           onTaskUpdated={refreshBoard}
         />
       ) : null}
 
       {/* Create Task Modal */}
-      {createOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
-          onClick={() => setCreateOpen(false)}
-        >
-          <GlassCard
-            elevated
-            className="w-full max-w-lg animate-fade-up space-y-5 p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">{t("modalTitle")}</h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                aria-label={tCommon("cancel")}
-                className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={t("modalTitle")}
+        size="md"
+        closeLabel={tCommon("cancel")}
+      >
+        <form onSubmit={handleCreateTask} className="space-y-4">
+          <Input
+            label={t("titleLabel")}
+            placeholder={t("titlePlaceholder")}
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            required
+            autoFocus
+          />
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-muted-foreground">
+              {t("descLabel")}
+            </label>
+            <textarea
+              rows={3}
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder={t("descPlaceholder")}
+              className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 p-3 text-sm text-foreground outline-none focus:border-amethyst-400 focus:ring-2 focus:ring-amethyst-400/30 dark:border-amethyst-400/25 dark:bg-amethyst-900/75"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-muted-foreground">
+                {t("priorityLabel")}
+              </label>
+              <SelectMenu
+                value={newPriority}
+                onChange={(val) => setNewPriority(val as TaskPriority)}
+                options={[
+                  { value: "low", label: tPriority("low") },
+                  { value: "medium", label: tPriority("medium") },
+                  { value: "high", label: tPriority("high") },
+                  { value: "urgent", label: tPriority("urgent") },
+                ]}
+              />
             </div>
 
-            <form onSubmit={handleCreateTask} className="space-y-4">
-              <Input
-                label={t("titleLabel")}
-                placeholder={t("titlePlaceholder")}
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                required
-                autoFocus
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-muted-foreground">
+                {t("columnLabel")}
+              </label>
+              <SelectMenu
+                value={newStatus}
+                onChange={(val) => setNewStatus(val as TaskStatus)}
+                options={[
+                  { value: "backlog", label: tStatus("backlog") },
+                  { value: "todo", label: tStatus("todo") },
+                  { value: "in_progress", label: tStatus("in_progress") },
+                  { value: "pending_approval", label: tStatus("pending_approval") },
+                ]}
               />
+            </div>
+          </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-muted-foreground">
-                  {t("descLabel")}
-                </label>
-                <textarea
-                  rows={3}
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder={t("descPlaceholder")}
-                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-amethyst-400 dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                />
-              </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-muted-foreground">
+                {t("assignToLabel")}
+              </label>
+              <SelectMenu
+                searchable
+                value={newAssigneeId}
+                onChange={setNewAssigneeId}
+                options={[
+                  { value: "", label: tCommon("unassigned") },
+                  ...workspaceMembers.map((m) => ({ value: m.id, label: m.name })),
+                ]}
+              />
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">
-                    {t("priorityLabel")}
-                  </label>
-                  <select
-                    value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as TaskPriority)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  >
-                    <option value="low">{tPriority("low")}</option>
-                    <option value="medium">{tPriority("medium")}</option>
-                    <option value="high">{tPriority("high")}</option>
-                    <option value="urgent">{tPriority("urgent")}</option>
-                  </select>
-                </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-muted-foreground">
+                {t("dueDateLabel")}
+              </label>
+              <input
+                type="date"
+                dir="ltr"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
+                className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs text-foreground outline-none focus:border-amethyst-400 focus:ring-2 focus:ring-amethyst-400/30 dark:border-amethyst-400/25 dark:bg-amethyst-900/75"
+              />
+            </div>
+          </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">
-                    {t("columnLabel")}
-                  </label>
-                  <select
-                    value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value as TaskStatus)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  >
-                    <option value="backlog">{tStatus("backlog")}</option>
-                    <option value="todo">{tStatus("todo")}</option>
-                    <option value="in_progress">{tStatus("in_progress")}</option>
-                    <option value="pending_approval">{tStatus("pending_approval")}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">
-                    {t("assignToLabel")}
-                  </label>
-                  <select
-                    value={newAssigneeId}
-                    onChange={(e) => setNewAssigneeId(e.target.value)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  >
-                    <option value="">{tCommon("unassigned")}</option>
-                    {workspaceMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">
-                    {t("dueDateLabel")}
-                  </label>
-                  <input
-                    type="date"
-                    dir="ltr"
-                    value={newDueDate}
-                    onChange={(e) => setNewDueDate(e.target.value)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-2">
-                <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
-                  {tCommon("cancel")}
-                </Button>
-                <Button type="submit" disabled={creating}>
-                  {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>{t("createCta")}</span>
-                </Button>
-              </div>
-            </form>
-          </GlassCard>
-        </div>
-      ) : null}
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+              {tCommon("cancel")}
+            </Button>
+            <Button type="submit" disabled={creating}>
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>{t("createCta")}</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

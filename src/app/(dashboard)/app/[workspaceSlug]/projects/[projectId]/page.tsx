@@ -3,7 +3,12 @@ import mongoose from "mongoose";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/permissions/rbac";
+import {
+  canViewApprovalReason,
+  canViewTaskItem,
+  hasPermission,
+  sanitizeUserRefForActor,
+} from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { MembershipModel } from "@/models/Membership.model";
 import { ProjectModel } from "@/models/Project.model";
@@ -57,6 +62,7 @@ interface ProjectBoardPageProps {
 export default async function ProjectBoardPage({ params, searchParams }: ProjectBoardPageProps) {
   const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
+  const currentUserId = session.user.id;
 
   const { workspaceSlug, projectId } = await params;
   const { task: initialOpenTaskId } = await searchParams;
@@ -78,7 +84,7 @@ export default async function ProjectBoardPage({ params, searchParams }: Project
     notFound();
   }
 
-  const [tasks, memberships] = await Promise.all([
+  const [rawTasks, memberships] = await Promise.all([
     TaskModel.find({
       workspaceId: access.workspaceId,
       projectId: project._id,
@@ -89,6 +95,19 @@ export default async function ProjectBoardPage({ params, searchParams }: Project
     MembershipModel.find({ workspaceId: access.workspaceId }).select("userId").lean(),
   ]);
 
+  const tasks = rawTasks.filter((t) =>
+    canViewTaskItem(
+      access,
+      {
+        status: t.status,
+        assigneeIds: t.assigneeIds.map((id) => id.toString()),
+        reporterId: t.reporterId?.toString() ?? null,
+        submittedById: t.submittedById?.toString() ?? null,
+      },
+      currentUserId
+    )
+  );
+
   const userIds = Array.from(new Set(memberships.map((m) => m.userId.toString())));
   const users = await UserModel.find({ _id: { $in: userIds } })
     .select("_id name email image")
@@ -97,7 +116,11 @@ export default async function ProjectBoardPage({ params, searchParams }: Project
   const userMap = new Map(
     users.map((u) => [
       u._id.toString(),
-      { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+      sanitizeUserRefForActor(
+        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        access,
+        currentUserId
+      ),
     ])
   );
 
@@ -134,7 +157,17 @@ export default async function ProjectBoardPage({ params, searchParams }: Project
           ? t.submittedForApprovalAt.toISOString()
           : null,
         approvedAt: t.approvedAt ? t.approvedAt.toISOString() : null,
-        changeRequestReason: t.changeRequestReason ?? null,
+        changeRequestReason: canViewApprovalReason(
+          access,
+          {
+            assigneeIds: t.assigneeIds.map((id) => id.toString()),
+            reporterId: t.reporterId?.toString() ?? null,
+            submittedById: t.submittedById?.toString() ?? null,
+          },
+          currentUserId
+        )
+          ? (t.changeRequestReason ?? null)
+          : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),

@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { ShieldAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { GlassCard } from "@/components/ui/glass-card";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
+import { hasPermission, sanitizeUserRefForActor } from "@/lib/permissions/rbac";
+import { buildPrivateMetadata } from "@/lib/seo/metadata";
 import { ProjectModel } from "@/models/Project.model";
 import { TaskModel } from "@/models/Task.model";
 import { UserModel } from "@/models/User.model";
 import { ApprovalsQueue } from "@/features/tasks/components/approvals-queue";
-
-import { buildPrivateMetadata } from "@/lib/seo/metadata";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildPrivateMetadata("approvals");
@@ -21,9 +25,33 @@ interface ApprovalsPageProps {
 export default async function ApprovalsPage({ params }: ApprovalsPageProps) {
   const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
+  const currentUserId = session.user.id;
 
   const { workspaceSlug } = await params;
-  const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
+  const [access, tErrors, tNav] = await Promise.all([
+    requireWorkspaceAccess(workspaceSlug, session.user.id),
+    getTranslations("errors"),
+    getTranslations("nav"),
+  ]);
+
+  // Strict server-side authorization guard BEFORE querying any approval queue data!
+  // Employees and Guests never receive approval queue records in HTML or RSC payload.
+  if (!hasPermission(access, "approvals:view_queue")) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center px-4">
+        <GlassCard elevated className="max-w-md space-y-4 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-error/20 text-red-400">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-foreground">{tErrors("accessDeniedTitle")}</h1>
+          <p className="text-sm text-muted-foreground">{tErrors("approvalsForbiddenDesc")}</p>
+          <Button variant="glass" asChild>
+            <Link href={`/app/${access.workspaceSlug}`}>{tNav("overview")}</Link>
+          </Button>
+        </GlassCard>
+      </div>
+    );
+  }
 
   await connectToDatabase();
 
@@ -52,7 +80,11 @@ export default async function ApprovalsPage({ params }: ApprovalsPageProps) {
   const userMap = new Map(
     users.map((u) => [
       u._id.toString(),
-      { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+      sanitizeUserRefForActor(
+        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        access,
+        currentUserId
+      ),
     ])
   );
   const projectMap = new Map(projects.map((p) => [p._id.toString(), p.name]));

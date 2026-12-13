@@ -1,6 +1,8 @@
+import mongoose from "mongoose";
 import { handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
+import { hasPermission } from "@/lib/permissions/rbac";
 import { MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
 
 interface RouteContext {
@@ -22,6 +24,35 @@ export async function GET(request: Request, context: RouteContext) {
 
     await connectToDatabase();
 
+    const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
+    const canViewMembers = hasPermission(access, "member:view");
+    const canViewEmails = hasPermission(access, "member:view_emails");
+
+    const taskAndClauses: Record<string, unknown>[] = [];
+    if (!canViewApprovalQueue) {
+      if (access.role === "guest") {
+        taskAndClauses.push({ status: { $ne: "pending_approval" } });
+      } else {
+        const uid = new mongoose.Types.ObjectId(user.id);
+        taskAndClauses.push({
+          $or: [
+            { status: { $ne: "pending_approval" } },
+            { assigneeIds: uid },
+            { reporterId: uid },
+            { submittedById: uid },
+          ],
+        });
+      }
+    }
+    if (escaped) {
+      taskAndClauses.push({
+        $or: [
+          { title: { $regex: escaped, $options: "i" } },
+          { labels: { $regex: escaped, $options: "i" } },
+        ],
+      });
+    }
+
     const [projects, tasks, memberships] = await Promise.all([
       ProjectModel.find({
         workspaceId: access.workspaceId,
@@ -34,37 +65,37 @@ export async function GET(request: Request, context: RouteContext) {
       TaskModel.find({
         workspaceId: access.workspaceId,
         deletedAt: null,
-        ...(escaped
-          ? {
-              $or: [
-                { title: { $regex: escaped, $options: "i" } },
-                { labels: { $regex: escaped, $options: "i" } },
-              ],
-            }
-          : {}),
+        ...(taskAndClauses.length > 0 ? { $and: taskAndClauses } : {}),
       })
         .select("_id projectId title status priority")
         .sort({ updatedAt: -1 })
         .limit(8)
         .lean(),
-      MembershipModel.find({ workspaceId: access.workspaceId }).select("userId role").lean(),
+      canViewMembers
+        ? MembershipModel.find({ workspaceId: access.workspaceId }).select("userId role").lean()
+        : Promise.resolve([]),
     ]);
 
     const memberIds = memberships.map((m) => m.userId);
-    const users = await UserModel.find({
-      _id: { $in: memberIds },
-      ...(escaped
-        ? {
-            $or: [
-              { name: { $regex: escaped, $options: "i" } },
-              { email: { $regex: escaped, $options: "i" } },
-            ],
-          }
-        : {}),
-    })
-      .select("_id name email")
-      .limit(6)
-      .lean();
+    const users =
+      canViewMembers && memberIds.length > 0
+        ? await UserModel.find({
+            _id: { $in: memberIds },
+            ...(escaped
+              ? canViewEmails
+                ? {
+                    $or: [
+                      { name: { $regex: escaped, $options: "i" } },
+                      { email: { $regex: escaped, $options: "i" } },
+                    ],
+                  }
+                : { name: { $regex: escaped, $options: "i" } }
+              : {}),
+          })
+            .select("_id name email")
+            .limit(6)
+            .lean()
+        : [];
 
     const roleById = new Map(memberships.map((m) => [m.userId.toString(), m.role]));
 
@@ -82,13 +113,16 @@ export async function GET(request: Request, context: RouteContext) {
         priority: t.priority,
         href: `/app/${access.workspaceSlug}/projects/${t.projectId.toString()}?task=${t._id.toString()}`,
       })),
-      members: users.map((u) => ({
-        id: u._id.toString(),
-        name: u.name,
-        email: u.email,
-        role: roleById.get(u._id.toString()) ?? "member",
-        href: `/app/${access.workspaceSlug}/members`,
-      })),
+      members: users.map((u) => {
+        const uid = u._id.toString();
+        return {
+          id: uid,
+          name: u.name,
+          email: canViewEmails || uid === user.id ? u.email : "",
+          role: roleById.get(uid) ?? "member",
+          href: `/app/${access.workspaceSlug}/members`,
+        };
+      }),
     });
   } catch (error) {
     return handleApiError(error);

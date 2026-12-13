@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
+import { assertPermission } from "@/lib/permissions/rbac";
 import { MembershipModel, ProjectModel, TaskModel, UserModel } from "@/models";
 
 interface RouteContext {
@@ -20,9 +21,15 @@ export async function GET(request: Request, context: RouteContext) {
     const { workspaceId } = await context.params;
     const access = await requireWorkspaceAccess(workspaceId, user.id);
 
+    assertPermission(access, "analytics:view");
+
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
     const format = searchParams.get("format");
+
+    if (format === "csv") {
+      assertPermission(access, "reports:export");
+    }
 
     const wsObjectId = new mongoose.Types.ObjectId(access.workspaceId);
 
@@ -44,7 +51,7 @@ export async function GET(request: Request, context: RouteContext) {
         escapeCsvCell(t.dueDate ? t.dueDate.toISOString().slice(0, 10) : ""),
         escapeCsvCell(t.updatedAt.toISOString()),
       ]);
-      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+      const csv = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
 
       return new NextResponse(csv, {
         status: 200,

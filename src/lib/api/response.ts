@@ -60,6 +60,27 @@ export async function handleApiError(error: unknown): Promise<NextResponse<ApiEr
     return apiError(error.code, error.message, error.statusCode);
   }
 
+  // Handle MongoDB duplicate-key race conditions cleanly (HTTP 409 instead of 500)
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === 11000
+  ) {
+    const keyPattern =
+      "keyPattern" in error && typeof (error as { keyPattern?: unknown }).keyPattern === "object"
+        ? ((error as { keyPattern: Record<string, unknown> }).keyPattern ?? {})
+        : {};
+    if ("email" in keyPattern) {
+      return apiError(
+        "EMAIL_ALREADY_EXISTS",
+        "An account with this email already exists. Please sign in instead.",
+        409
+      );
+    }
+    return apiError("DUPLICATE_RECORD", "A record with these details already exists.", 409);
+  }
+
   logger.error({ err: error }, "Unhandled API error");
   return apiError("INTERNAL_SERVER_ERROR", "An unexpected server error occurred", 500);
 }

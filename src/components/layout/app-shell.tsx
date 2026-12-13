@@ -31,6 +31,7 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
+import type { PermissionAction } from "@/lib/permissions/rbac";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -60,6 +61,7 @@ interface AppShellProps {
   workspaceName: string;
   userId: string;
   userRole: WorkspaceRole;
+  permissions: PermissionAction[];
   userName: string;
   userEmail: string;
   userImage?: string | null;
@@ -78,6 +80,7 @@ export function AppShell({
   workspaceName,
   userId,
   userRole,
+  permissions,
   userName,
   userEmail,
   userImage = null,
@@ -151,6 +154,7 @@ export function AppShell({
 
   const liveUserName = useAppSelector((s) => (s.user.hydrated ? s.user.name : userName));
   const liveUserEmail = useAppSelector((s) => (s.user.hydrated ? s.user.email : userEmail));
+  const liveUserImage = useAppSelector((s) => (s.user.hydrated ? s.user.image : userImage));
   const liveWorkspaceName = useAppSelector((s) =>
     s.workspace.hydrated && s.workspace.activeId === workspaceId
       ? s.workspace.activeName
@@ -171,17 +175,27 @@ export function AppShell({
   );
 
   const base = `/app/${workspaceSlug}`;
+  const permSet = new Set<PermissionAction>(permissions);
+  const canViewApprovalQueue = permSet.has("approvals:view_queue");
+  const canViewAnalytics = permSet.has("analytics:view");
+  const canViewMembers = permSet.has("member:view");
+  const canViewFullAudit = permSet.has("audit:view_full");
+
   const navItems = [
     { href: base, label: tNav("overview"), icon: LayoutDashboard, exact: true },
     { href: `${base}/projects`, label: tNav("projects"), icon: FolderKanban },
     { href: `${base}/tasks`, label: tNav("myTasks"), icon: CheckSquare },
-    {
-      href: `${base}/approvals`,
-      label: tNav("approvals"),
-      icon: ShieldCheck,
-      badge: livePendingApprovals > 0 ? livePendingApprovals : undefined,
-      badgeVariant: "warning" as const,
-    },
+    ...(canViewApprovalQueue
+      ? [
+          {
+            href: `${base}/approvals`,
+            label: tNav("approvals"),
+            icon: ShieldCheck,
+            badge: livePendingApprovals > 0 ? livePendingApprovals : undefined,
+            badgeVariant: "warning" as const,
+          },
+        ]
+      : []),
     {
       href: `${base}/inbox`,
       label: tNav("inbox"),
@@ -190,9 +204,11 @@ export function AppShell({
       badgeVariant: "amethyst" as const,
     },
     { href: `${base}/calendar`, label: tNav("calendar"), icon: CalendarDays },
-    { href: `${base}/analytics`, label: tNav("analytics"), icon: BarChart3 },
-    { href: `${base}/members`, label: tNav("members"), icon: Users },
-    ...(userRole === "owner"
+    ...(canViewAnalytics
+      ? [{ href: `${base}/analytics`, label: tNav("analytics"), icon: BarChart3 }]
+      : []),
+    ...(canViewMembers ? [{ href: `${base}/members`, label: tNav("members"), icon: Users }] : []),
+    ...(canViewFullAudit
       ? [{ href: `${base}/audit-logs`, label: tNav("auditLogs"), icon: ScrollText }]
       : []),
     { href: `${base}/settings`, label: tNav("settings"), icon: Settings },
@@ -340,16 +356,30 @@ export function AppShell({
         })}
       </nav>
 
-      {/* Bottom User Card (Real-time reactive to Redux `user.name`!) */}
+      {/* Bottom User Card (Real-time reactive to Redux `user.name` & `user.image`!) */}
       <div className="border-t border-border/25 p-3">
         {!collapsed ? (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-amethyst-600/10 p-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-foreground">{liveUserName}</p>
-              <p className="truncate text-[11px] text-muted-foreground" dir="ltr">
-                {liveUserEmail}
-              </p>
-            </div>
+            <Link
+              href={`${base}/settings`}
+              prefetch={false}
+              className="flex min-w-0 items-center gap-2.5"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-amethyst-600 text-xs font-bold text-white">
+                {liveUserImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={liveUserImage} alt={liveUserName} className="h-full w-full object-cover" />
+                ) : (
+                  liveUserName.slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-foreground">{liveUserName}</p>
+                <p className="truncate text-[11px] text-muted-foreground" dir="ltr">
+                  {liveUserEmail}
+                </p>
+              </div>
+            </Link>
             <SignOutButton />
           </div>
         ) : (
@@ -464,6 +494,7 @@ export function AppShell({
         <LazyCommandMenu
           workspaceId={workspaceId}
           workspaceSlug={workspaceSlug}
+          permissions={permissions}
           open={commandOpen}
           onOpenChange={(open) => dispatch(setCommandMenuOpen(open))}
         />

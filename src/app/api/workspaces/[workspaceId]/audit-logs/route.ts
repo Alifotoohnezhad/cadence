@@ -89,7 +89,7 @@ export async function GET(request: Request, context: RouteContext) {
         escapeCsvCell(row.action),
         escapeCsvCell(JSON.stringify(row.metadata)),
       ]);
-      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+      const csv = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
       return new NextResponse(csv, {
         status: 200,
         headers: {

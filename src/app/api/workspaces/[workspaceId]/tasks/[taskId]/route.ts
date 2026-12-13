@@ -5,7 +5,10 @@ import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.se
 import {
   assertCanTransitionTaskStatus,
   assertPermission,
+  canViewApprovalReason,
+  canViewTaskItem,
   hasPermission,
+  sanitizeUserRefForActor,
 } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
@@ -45,6 +48,23 @@ export async function GET(request: Request, context: RouteContext) {
       throw new AppError("TASK_NOT_FOUND", "Task not found in this workspace.", 404);
     }
 
+    const taskScope = {
+      status: task.status,
+      assigneeIds: task.assigneeIds.map((id) => id.toString()),
+      reporterId: task.reporterId?.toString() ?? null,
+      submittedById: task.submittedById?.toString() ?? null,
+    };
+
+    if (!canViewTaskItem(access, taskScope, user.id)) {
+      throw new AppError(
+        "APPROVAL_QUEUE_FORBIDDEN",
+        "You do not have permission to view this pending approval request.",
+        403
+      );
+    }
+
+    const canViewActivities = access.role !== "guest";
+
     const [project, comments, activities] = await Promise.all([
       ProjectModel.findOne({ _id: task.projectId, workspaceId: access.workspaceId })
         .select("_id name requireManagerApproval")
@@ -57,14 +77,16 @@ export async function GET(request: Request, context: RouteContext) {
         .sort({ createdAt: 1 })
         .limit(100)
         .lean(),
-      ActivityLogModel.find({
-        workspaceId: access.workspaceId,
-        entityType: "task",
-        entityId: task._id,
-      })
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .lean(),
+      canViewActivities
+        ? ActivityLogModel.find({
+            workspaceId: access.workspaceId,
+            entityType: "task",
+            entityId: task._id,
+          })
+            .sort({ createdAt: -1 })
+            .limit(20)
+            .lean()
+        : Promise.resolve([]),
     ]);
 
     const userIds = new Set<string>([
@@ -82,7 +104,11 @@ export async function GET(request: Request, context: RouteContext) {
     const userMap = new Map(
       users.map((u) => [
         u._id.toString(),
-        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        sanitizeUserRefForActor(
+          { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+          access,
+          user.id
+        ),
       ])
     );
 
@@ -113,7 +139,9 @@ export async function GET(request: Request, context: RouteContext) {
           : null,
         approvedBy: task.approvedById ? (userMap.get(task.approvedById.toString()) ?? null) : null,
         approvedAt: task.approvedAt ? task.approvedAt.toISOString() : null,
-        changeRequestReason: task.changeRequestReason ?? null,
+        changeRequestReason: canViewApprovalReason(access, taskScope, user.id)
+          ? (task.changeRequestReason ?? null)
+          : null,
         dueDate: task.dueDate ? task.dueDate.toISOString() : null,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString(),

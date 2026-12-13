@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
+import { hasPermission } from "@/lib/permissions/rbac";
 import { NotificationModel } from "@/models/Notification.model";
 import { InboxCenter } from "@/features/notifications/components/inbox-center";
 
@@ -24,9 +25,11 @@ export default async function InboxPage({ params }: InboxPageProps) {
 
   await connectToDatabase();
 
+  const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
   const notifications = await NotificationModel.find({
     workspaceId: access.workspaceId,
     recipientId: session.user.id,
+    ...(!canViewApprovalQueue ? { type: { $ne: "task_submitted_for_approval" } } : {}),
   })
     .sort({ createdAt: -1 })
     .limit(50)

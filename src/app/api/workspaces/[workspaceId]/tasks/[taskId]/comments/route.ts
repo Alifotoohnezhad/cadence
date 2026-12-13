@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
-import { assertPermission } from "@/lib/permissions/rbac";
+import {
+  assertPermission,
+  canViewTaskItem,
+  sanitizeUserRefForActor,
+} from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
   ActivityLogModel,
@@ -33,11 +37,26 @@ export async function GET(request: Request, context: RouteContext) {
       workspaceId: access.workspaceId,
       deletedAt: null,
     })
-      .select("_id")
+      .select("_id status assigneeIds reporterId submittedById")
       .lean();
 
     if (!task) {
       throw new AppError("TASK_NOT_FOUND", "Task not found in this workspace.", 404);
+    }
+
+    if (
+      !canViewTaskItem(
+        access,
+        {
+          status: task.status,
+          assigneeIds: task.assigneeIds.map((id) => id.toString()),
+          reporterId: task.reporterId?.toString() ?? null,
+          submittedById: task.submittedById?.toString() ?? null,
+        },
+        user.id
+      )
+    ) {
+      throw new AppError("APPROVAL_QUEUE_FORBIDDEN", "Access to this task is restricted.", 403);
     }
 
     const comments = await CommentModel.find({
@@ -56,7 +75,11 @@ export async function GET(request: Request, context: RouteContext) {
     const userMap = new Map(
       users.map((u) => [
         u._id.toString(),
-        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        sanitizeUserRefForActor(
+          { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+          access,
+          user.id
+        ),
       ])
     );
 

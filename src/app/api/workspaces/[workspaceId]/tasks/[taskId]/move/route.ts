@@ -80,6 +80,34 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     await task.save();
 
+    // Persist deterministic sequential ordering (0, 1, 2, ...) in target column
+    const targetSiblings = await TaskModel.find({
+      workspaceId: access.workspaceId,
+      projectId: task.projectId,
+      status: parsed.status,
+      deletedAt: null,
+      _id: { $ne: task._id },
+    })
+      .sort({ position: 1, updatedAt: -1 })
+      .select("_id")
+      .lean();
+
+    const orderedIds = targetSiblings.map((s) => s._id);
+    const clampedIndex = Math.max(0, Math.min(parsed.position, orderedIds.length));
+    orderedIds.splice(clampedIndex, 0, task._id);
+
+    if (orderedIds.length > 0) {
+      await TaskModel.bulkWrite(
+        orderedIds.map((id, idx) => ({
+          updateOne: {
+            filter: { _id: id, workspaceId: access.workspaceId },
+            update: { $set: { position: idx } },
+          },
+        }))
+      );
+    }
+    task.position = clampedIndex;
+
     if (parsed.status === "pending_approval" && previousStatus !== "pending_approval") {
       const approvers = await MembershipModel.find({
         workspaceId: access.workspaceId,

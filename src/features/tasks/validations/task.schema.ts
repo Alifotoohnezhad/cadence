@@ -76,8 +76,20 @@ export const updateMemberRoleSchema = z.object({
     .optional(),
 });
 
+const safeAvatarImageSchema = z
+  .string()
+  .max(700_000, "Profile photo must be under 500 KB")
+  .refine(
+    (val) =>
+      val.startsWith("https://") ||
+      /^data:image\/(jpeg|jpg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(val),
+    "Unsupported image format"
+  )
+  .nullable();
+
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
+  image: safeAvatarImageSchema.optional(),
   preferredLocale: z.enum(["en", "fa"]).optional(),
   preferredTheme: z.enum(["dark", "light", "system"]).optional(),
   emailNotificationsEnabled: z.boolean().optional(),

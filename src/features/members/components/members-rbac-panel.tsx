@@ -11,13 +11,14 @@ import {
   Shield,
   Trash2,
   UserPlus,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { useNotify } from "@/lib/notifications/use-notify";
 import {
   useInviteMemberMutation,
@@ -271,22 +272,25 @@ export function MembersRbacPanel({
                   </td>
 
                   <td className="px-5 py-3.5">
-                    {canManageMembers && !isOwner ? (
-                      <select
-                        aria-label={displayName}
-                        value={m.role}
-                        onChange={(e) =>
-                          handleRoleOrOverrideUpdate(m, {
-                            role: e.target.value as Exclude<WorkspaceRole, "owner">,
-                          })
-                        }
-                        className="h-9 rounded-lg border border-amethyst-400/35 bg-white/85 px-2.5 text-xs font-semibold text-foreground dark:bg-amethyst-900/75"
-                      >
-                        <option value="admin">{tRoles("admin")}</option>
-                        <option value="manager">{tRoles("manager")}</option>
-                        <option value="member">{tRoles("member")}</option>
-                        <option value="guest">{tRoles("guest")}</option>
-                      </select>
+                    {canManageMembers && !isOwner && !isSelf ? (
+                      <div className="w-36">
+                        <SelectMenu
+                          size="sm"
+                          ariaLabel={displayName}
+                          value={m.role}
+                          onChange={(val) =>
+                            handleRoleOrOverrideUpdate(m, {
+                              role: val as Exclude<WorkspaceRole, "owner">,
+                            })
+                          }
+                          options={[
+                            { value: "admin", label: tRoles("admin") },
+                            { value: "manager", label: tRoles("manager") },
+                            { value: "member", label: tRoles("member") },
+                            { value: "guest", label: tRoles("guest") },
+                          ]}
+                        />
+                      </div>
                     ) : (
                       <Badge variant={isOwner ? "amethyst" : "info"}>{tRoles(m.role)}</Badge>
                     )}
@@ -434,29 +438,15 @@ export function MembersRbacPanel({
         </GlassCard>
       ) : null}
 
-      {/* Invite Modal — Clean UI with zero technical RESEND_API_KEY / .env.local notices */}
-      {inviteOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
-          onClick={() => setInviteOpen(false)}
-        >
-          <GlassCard
-            elevated
-            className="w-full max-w-md animate-fade-up space-y-5 p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">{t("inviteModalTitle")}</h2>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(false)}
-                aria-label={tCommon("cancel")}
-                className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
+      {/* Invite Modal — Clean UI with zero technical notices */}
+      <Modal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title={t("inviteModalTitle")}
+        size="sm"
+        closeLabel={tCommon("cancel")}
+      >
+        <div className="space-y-4">
             <form onSubmit={handleSendInvite} className="space-y-4">
               <Input
                 type="email"
@@ -474,18 +464,16 @@ export function MembersRbacPanel({
                 <label className="block text-xs font-semibold text-muted-foreground">
                   {t("assignedRoleLabel")}
                 </label>
-                <select
+                <SelectMenu
                   value={inviteRole}
-                  onChange={(e) =>
-                    setInviteRole(e.target.value as Exclude<WorkspaceRole, "owner">)
-                  }
-                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                >
-                  <option value="admin">{tRoles("admin")}</option>
-                  <option value="manager">{tRoles("manager")}</option>
-                  <option value="member">{tRoles("member")}</option>
-                  <option value="guest">{tRoles("guest")}</option>
-                </select>
+                  onChange={(val) => setInviteRole(val as Exclude<WorkspaceRole, "owner">)}
+                  options={[
+                    { value: "admin", label: tRoles("admin") },
+                    { value: "manager", label: tRoles("manager") },
+                    { value: "member", label: tRoles("member") },
+                    { value: "guest", label: tRoles("guest") },
+                  ]}
+                />
               </div>
 
               {inviteRole === "member" ? (
@@ -543,9 +531,8 @@ export function MembersRbacPanel({
                 </div>
               </div>
             ) : null}
-          </GlassCard>
         </div>
-      ) : null}
+      </Modal>
 
       <ConfirmDialog
         open={memberToRemove !== null}

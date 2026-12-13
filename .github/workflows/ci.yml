@@ -1,4 +1,4 @@
-name: Cadence CI
+name: Cadence CI Quality Gates
 
 on:
   push:
@@ -7,9 +7,16 @@ on:
     branches: [main]
 
 jobs:
-  quality:
-    name: Typecheck, Lint & Unit Tests
+  quality-gates:
+    name: Typecheck, Lint, Tests, Build & Audit
     runs-on: ubuntu-latest
+
+    env:
+      NODE_ENV: test
+      AUTH_SECRET: ci-test-only-secret-at-least-32-characters-long
+      AUTH_TRUST_HOST: "true"
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      MONGODB_URI: mongodb://127.0.0.1:27017/cadence_ci
 
     steps:
       - name: Checkout repository
@@ -24,11 +31,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript strict check
+      - name: TypeScript strict validation
         run: npm run typecheck
 
-      - name: ESLint check
+      - name: ESLint validation
         run: npm run lint
 
-      - name: Run Vitest unit tests
+      - name: Unit & RBAC Security Matrix tests (Vitest)
         run: npm run test
+
+      - name: Production build verification
+        run: npm run build
+
+      - name: Production dependency security audit (non-blocking report)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high

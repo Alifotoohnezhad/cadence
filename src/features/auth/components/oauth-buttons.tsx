@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
@@ -10,12 +10,46 @@ interface OAuthButtonsProps {
   callbackUrl?: string;
 }
 
+interface ProviderAvailability {
+  google: boolean;
+  github: boolean;
+}
+
+let cachedAvailability: ProviderAvailability | null = null;
+
 export function OAuthButtons({ callbackUrl = "/onboarding" }: OAuthButtonsProps) {
   const t = useTranslations("auth");
   const notify = useNotify();
   const [loadingProvider, setLoadingProvider] = useState<"google" | "github" | null>(null);
+  const [availability, setAvailability] = useState<ProviderAvailability | null>(cachedAvailability);
+
+  useEffect(() => {
+    if (cachedAvailability) return;
+    let active = true;
+    fetch("/api/auth/providers-status")
+      .then((res) => res.json())
+      .then((payload: { success?: boolean; data?: { providers?: ProviderAvailability } }) => {
+        if (!active) return;
+        const providers = payload?.data?.providers ?? { google: false, github: false };
+        cachedAvailability = providers;
+        setAvailability(providers);
+      })
+      .catch(() => {
+        if (active) setAvailability({ google: false, github: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleOAuth = async (provider: "google" | "github") => {
+    if (availability && !availability[provider]) {
+      notify.error("oauthNotConfigured", {
+        provider: provider === "google" ? "Google" : "GitHub",
+      });
+      return;
+    }
+
     try {
       setLoadingProvider(provider);
       await signIn(provider, { callbackUrl });

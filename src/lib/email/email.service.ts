@@ -8,7 +8,11 @@ import { EmailLogModel } from "@/models/EmailLog.model";
 import { UserModel } from "@/models/User.model";
 import type { LocaleCode, WorkspaceRole } from "@/types/domain";
 
-const MANDATORY_SECURITY_EVENTS = new Set(["workspace_invitation", "password_changed"]);
+const MANDATORY_SECURITY_EVENTS = new Set([
+  "workspace_invitation",
+  "password_changed",
+  "password_reset",
+]);
 
 export function getAppBaseUrl(): string {
   return (process.env.AUTH_URL ?? clientEnv.NEXT_PUBLIC_APP_URL).replace(/\/$/, "");

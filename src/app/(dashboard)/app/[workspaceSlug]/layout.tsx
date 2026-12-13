@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ShieldAlert } from "lucide-react";
 import { AppError } from "@/lib/api/response";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
+import { getEffectivePermissions, hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { MembershipModel } from "@/models/Membership.model";
 import { NotificationModel } from "@/models/Notification.model";
@@ -69,7 +70,11 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
 
   await connectToDatabase();
 
+  const effectivePermissions = getEffectivePermissions(access);
+  const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
+
   // Single parallel batch fetching live DB user profile (never stale Auth.js JWT name!)
+  // Only count pending approvals when actor is authorized to access Manager Approval Queue.
   const [liveUser, membershipsWithWorkspace, pendingApprovalsCount, unreadNotificationsCount] =
     await Promise.all([
       UserModel.findById(session.user.id)
@@ -82,15 +87,20 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
           "_id name slug deletedAt"
         )
         .lean(),
-      TaskModel.countDocuments({
-        workspaceId: access.workspaceId,
-        status: "pending_approval",
-        deletedAt: null,
-      }),
+      canViewApprovalQueue
+        ? TaskModel.countDocuments({
+            workspaceId: access.workspaceId,
+            status: "pending_approval",
+            deletedAt: null,
+          })
+        : Promise.resolve(0),
       NotificationModel.countDocuments({
         workspaceId: access.workspaceId,
         recipientId: session.user.id,
         readAt: null,
+        ...(!canViewApprovalQueue
+          ? { type: { $ne: "task_submitted_for_approval" } }
+          : {}),
       }),
     ]);
 
@@ -112,6 +122,7 @@ export default async function WorkspaceLayout({ params, children }: WorkspaceLay
       workspaceName={access.workspaceName}
       userId={session.user.id}
       userRole={access.role}
+      permissions={effectivePermissions}
       userName={liveUser?.name ?? session.user.name ?? "Cadence User"}
       userEmail={liveUser?.email ?? session.user.email ?? ""}
       userImage={liveUser?.image ?? session.user.image ?? null}

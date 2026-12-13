@@ -1,6 +1,6 @@
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
-import { assertPermission } from "@/lib/permissions/rbac";
+import { assertPermission, hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { ActivityLogModel, WorkspaceModel } from "@/models";
 import { updateWorkspaceSettingsSchema } from "@/features/tasks/validations/task.schema";
@@ -21,13 +21,19 @@ export async function GET(request: Request, context: RouteContext) {
       throw new AppError("WORKSPACE_NOT_FOUND", "Workspace not found.", 404);
     }
 
+    const canViewSettings = hasPermission(access, "workspace:settings_view");
+
     return ok({
       workspace: {
         id: workspace._id.toString(),
         name: workspace.name,
         slug: workspace.slug,
-        defaultInviteRole: workspace.defaultInviteRole,
-        publicStatusEnabled: workspace.publicStatusEnabled,
+        ...(canViewSettings
+          ? {
+              defaultInviteRole: workspace.defaultInviteRole,
+              publicStatusEnabled: workspace.publicStatusEnabled,
+            }
+          : {}),
         role: access.role,
       },
     });

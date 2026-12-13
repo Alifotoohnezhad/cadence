@@ -24,13 +24,31 @@ function getPasswordStrengthScore(password: string): number {
   return score;
 }
 
-export function RegisterForm() {
+interface RegisterFormProps {
+  callbackUrl?: string;
+  defaultEmail?: string;
+}
+
+export function RegisterForm({ callbackUrl, defaultEmail = "" }: RegisterFormProps) {
   const t = useTranslations("auth");
   const tToasts = useTranslations("toasts");
   const tErrors = useTranslations("errors");
   const notify = useNotify();
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [isDuplicateEmail, setIsDuplicateEmail] = useState(false);
+
+  const safeTarget =
+    callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+      ? callbackUrl
+      : "/onboarding";
+
+  const loginHref = callbackUrl
+    ? `/login?${new URLSearchParams({
+        callbackUrl: safeTarget,
+        ...(defaultEmail ? { email: defaultEmail } : {}),
+      }).toString()}`
+    : "/login";
 
   const {
     register,
@@ -39,7 +57,7 @@ export function RegisterForm() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormInput>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: "", email: "", password: "", confirmPassword: "" },
+    defaultValues: { name: "", email: defaultEmail, password: "", confirmPassword: "" },
   });
 
   const currentPassword = watch("password");
@@ -47,31 +65,38 @@ export function RegisterForm() {
 
   const onSubmit = async (values: RegisterFormInput) => {
     setServerError(null);
+    setIsDuplicateEmail(false);
 
     const res = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: values.name,
-        email: values.email,
+        name: values.name.trim(),
+        email: values.email.trim().toLowerCase(),
         password: values.password,
       }),
     });
 
-    const payload = (await res.json()) as {
+    const payload = (await res.json().catch(() => ({ success: false }))) as {
       success: boolean;
       error?: { code?: string; message?: string };
     };
 
     if (!res.ok || !payload.success) {
-      const msg =
-        payload.error?.code === "EMAIL_EXISTS"
-          ? tErrors("apiEmailExists")
-          : payload.error?.code === "RATE_LIMITED"
-            ? tErrors("apiRateLimited")
+      const code = payload.error?.code;
+      const duplicate =
+        res.status === 409 || code === "EMAIL_ALREADY_EXISTS" || code === "EMAIL_EXISTS";
+      setIsDuplicateEmail(duplicate);
+
+      const msg = duplicate
+        ? tErrors("apiEmailExists")
+        : code === "RATE_LIMITED"
+          ? tErrors("apiRateLimited")
+          : code === "VALIDATION_ERROR"
+            ? tErrors("apiValidationError")
             : tToasts("registerFailed");
       setServerError(msg);
-      notify.apiError(payload.error, "registerFailed");
+      notify.apiError(duplicate ? { code: "EMAIL_ALREADY_EXISTS" } : payload.error, "registerFailed");
       return;
     }
 
@@ -88,7 +113,7 @@ export function RegisterForm() {
     }
 
     notify.success("registerSuccess");
-    router.push(signInResult?.error ? "/login" : "/onboarding");
+    router.push(signInResult?.error ? loginHref : safeTarget);
     router.refresh();
   };
 
@@ -99,15 +124,31 @@ export function RegisterForm() {
         <p className="text-xs text-muted-foreground">{t("registerSubtitle")}</p>
       </div>
 
-      <OAuthButtons callbackUrl="/onboarding" />
+      <OAuthButtons callbackUrl={safeTarget} />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5" noValidate>
         {serverError && (
           <div
             role="alert"
-            className="rounded-[10px] border border-status-error/50 bg-status-error/15 px-3.5 py-2.5 text-xs font-medium text-red-400"
+            className="space-y-2 rounded-[10px] border border-status-error/50 bg-status-error/15 px-3.5 py-2.5 text-xs font-medium text-red-400"
           >
-            {serverError}
+            <p>{serverError}</p>
+            {isDuplicateEmail ? (
+              <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
+                <Link
+                  href={loginHref}
+                  className="font-semibold text-amethyst-300 underline underline-offset-2 hover:text-amethyst-200"
+                >
+                  {t("signInLink")}
+                </Link>
+                <Link
+                  href="/forgot-password"
+                  className="font-semibold text-amethyst-300 underline underline-offset-2 hover:text-amethyst-200"
+                >
+                  {t("forgotPassword")}
+                </Link>
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -190,7 +231,7 @@ export function RegisterForm() {
       <p className="text-center text-xs text-muted-foreground">
         {t("hasAccount")}{" "}
         <Link
-          href="/login"
+          href={loginHref}
           className="font-semibold text-amethyst-400 transition-colors hover:text-amethyst-300"
         >
           {t("signInLink")}

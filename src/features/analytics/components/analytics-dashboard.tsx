@@ -1,9 +1,10 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { Download, Users } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { ChevronDown, Download, FileSpreadsheet, FileText, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { GlassCard } from "@/components/ui/glass-card";
 import { LazyOverviewCharts } from "@/features/analytics/components/lazy-overview-charts";
 
@@ -44,8 +45,15 @@ export function AnalyticsDashboard({
   workload,
   projectBreakdown,
 }: AnalyticsDashboardProps) {
+  const locale = useLocale();
   const t = useTranslations("analytics");
   const tRoles = useTranslations("roles");
+
+  const triggerDownload = (format: "xlsx" | "csv") => {
+    window.location.assign(
+      `/api/workspaces/${workspaceId}/export?format=${format}&scope=workspace&locale=${locale}`
+    );
+  };
 
   return (
     <div className="space-y-8 animate-fade-up">
@@ -57,12 +65,33 @@ export function AnalyticsDashboard({
           <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <Button variant="glass" size="sm" asChild>
-          <a href={`/api/workspaces/${workspaceId}/analytics?format=csv`}>
-            <Download className="h-4 w-4 text-amethyst-400" />
-            <span>{t("exportCsv")}</span>
-          </a>
-        </Button>
+        <DropdownMenu
+          align="end"
+          minWidth={230}
+          trigger={
+            <Button variant="glass" size="sm" type="button">
+              <Download className="h-4 w-4 text-amethyst-400" />
+              <span>{t("exportBtn")}</span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-75" />
+            </Button>
+          }
+          items={[
+            {
+              id: "xlsx",
+              label: t("exportXlsx"),
+              description: t("exportXlsxDesc"),
+              icon: <FileSpreadsheet className="h-4 w-4 text-emerald-400" />,
+              onSelect: () => triggerDownload("xlsx"),
+            },
+            {
+              id: "csv",
+              label: t("exportCsv"),
+              description: t("exportCsvDesc"),
+              icon: <FileText className="h-4 w-4 text-amethyst-400" />,
+              onSelect: () => triggerDownload("csv"),
+            },
+          ]}
+        />
       </div>
 
       {/* KPI Strip */}

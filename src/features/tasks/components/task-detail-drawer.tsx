@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
@@ -8,6 +9,7 @@ import {
   Loader2,
   MessageSquare,
   Plus,
+  RefreshCw,
   Send,
   ShieldCheck,
   Trash2,
@@ -17,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { apiFetch } from "@/lib/http/api-client";
 import { useNotify } from "@/lib/notifications/use-notify";
 import { useAppDispatch } from "@/store/hooks";
@@ -27,6 +30,7 @@ import { TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } fr
 interface TaskDetailDrawerProps {
   workspaceId: string;
   taskId: string | null;
+  initialTaskPreview?: TaskItemDTO | null;
   canApprove: boolean;
   canDelete: boolean;
   canWork: boolean;
@@ -39,9 +43,18 @@ interface TaskDetailResponse {
   comments: CommentDTO[];
 }
 
+/**
+ * Flicker-Free Task Detail Slide-Over Drawer:
+ * - Stabilizes effect dependencies (`[taskId, workspaceId]` ONLY) so parent re-renders
+ *   or inline callbacks NEVER trigger infinite fetch/loading flicker loops.
+ * - Cancels outdated requests with `AbortController` + monotonic sequence guard.
+ * - Displays skeleton ONLY on initial cold load; keeps content mounted during refreshes.
+ * - Preserves unsaved edits (`isDirty`) and updates in place without closing the drawer.
+ */
 export function TaskDetailDrawer({
   workspaceId,
   taskId,
+  initialTaskPreview = null,
   canApprove,
   canDelete,
   canWork,
@@ -56,62 +69,143 @@ export function TaskDetailDrawer({
   const tStatus = useTranslations("statuses");
   const tPriority = useTranslations("priorities");
   const tConfirm = useTranslations("confirm");
-  const [loading, setLoading] = useState(false);
+
+  // Keep latest callbacks in refs so `useEffect` never re-runs when parent re-renders
+  const onCloseRef = useRef(onClose);
+  const onTaskUpdatedRef = useRef(onTaskUpdated);
+  const notifyRef = useRef(notify);
+  onCloseRef.current = onClose;
+  onTaskUpdatedRef.current = onTaskUpdated;
+  notifyRef.current = notify;
+
+  const requestSeqRef = useRef(0);
+  const isDirtyRef = useRef(false);
+
+  const [initialLoading, setInitialLoading] = useState(!initialTaskPreview);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [task, setTask] = useState<TaskItemDTO | null>(null);
+
+  const [task, setTask] = useState<TaskItemDTO | null>(initialTaskPreview);
   const [comments, setComments] = useState<CommentDTO[]>([]);
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [status, setStatus] = useState<TaskStatus>("todo");
-  const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [dueDate, setDueDate] = useState("");
-  const [subtasks, setSubtasks] = useState<SubtaskDTO[]>([]);
+  const [title, setTitle] = useState(initialTaskPreview?.title ?? "");
+  const [description, setDescription] = useState(initialTaskPreview?.description ?? "");
+  const [status, setStatus] = useState<TaskStatus>(initialTaskPreview?.status ?? "todo");
+  const [priority, setPriority] = useState<TaskPriority>(initialTaskPreview?.priority ?? "medium");
+  const [dueDate, setDueDate] = useState(
+    initialTaskPreview?.dueDate ? initialTaskPreview.dueDate.slice(0, 10) : ""
+  );
+  const [subtasks, setSubtasks] = useState<SubtaskDTO[]>(initialTaskPreview?.subtasks ?? []);
   const [newSubtask, setNewSubtask] = useState("");
+  const [isDirty, setIsDirty] = useState(false);
 
   const [commentText, setCommentText] = useState("");
   const [postingComment, setPostingComment] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectBox, setShowRejectBox] = useState(false);
 
-  useEffect(() => {
-    if (!taskId) return;
-    let active = true;
-    setLoading(true);
-    apiFetch<TaskDetailResponse>(`/api/workspaces/${workspaceId}/tasks/${taskId}`)
-      .then((res) => {
-        if (!active) return;
+  const applyTaskToForm = useCallback((nextTask: TaskItemDTO) => {
+    setTitle(nextTask.title);
+    setDescription(nextTask.description);
+    setStatus(nextTask.status);
+    setPriority(nextTask.priority);
+    setDueDate(nextTask.dueDate ? nextTask.dueDate.slice(0, 10) : "");
+    setSubtasks(nextTask.subtasks ?? []);
+    setIsDirty(false);
+    isDirtyRef.current = false;
+  }, []);
+
+  const fetchTaskDetails = useCallback(
+    async (targetTaskId: string, signal?: AbortSignal, background = false) => {
+      const seq = ++requestSeqRef.current;
+      setLoadError(null);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setInitialLoading(true);
+      }
+
+      try {
+        const res = await apiFetch<TaskDetailResponse>(
+          `/api/workspaces/${workspaceId}/tasks/${targetTaskId}`,
+          { signal }
+        );
+        if (signal?.aborted || seq !== requestSeqRef.current) return;
+
         setTask(res.task);
         setComments(res.comments);
-        setTitle(res.task.title);
-        setDescription(res.task.description);
-        setStatus(res.task.status);
-        setPriority(res.task.priority);
-        setDueDate(res.task.dueDate ? res.task.dueDate.slice(0, 10) : "");
-        setSubtasks(res.task.subtasks ?? []);
-      })
-      .catch((err) => {
-        notify.apiError(err, "taskLoadFailed");
-        onClose();
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        if (!background || !isDirtyRef.current) {
+          applyTaskToForm(res.task);
+        }
+      } catch (err) {
+        if (signal?.aborted || seq !== requestSeqRef.current) return;
+        const msg = err instanceof Error ? err.message : "Could not load task details.";
+        setLoadError(msg);
+        notifyRef.current.apiError(err, "taskLoadFailed");
+      } finally {
+        if (!signal?.aborted && seq === requestSeqRef.current) {
+          setInitialLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [workspaceId, applyTaskToForm]
+  );
+
+  // Trigger fetch strictly when `taskId` or `workspaceId` changes
+  useEffect(() => {
+    if (!taskId) return;
+    const controller = new AbortController();
+    const hasMatchingPreview = Boolean(initialTaskPreview && initialTaskPreview.id === taskId);
+    if (hasMatchingPreview && initialTaskPreview) {
+      setTask(initialTaskPreview);
+      applyTaskToForm(initialTaskPreview);
+      setInitialLoading(false);
+    }
+    void fetchTaskDetails(taskId, controller.signal, hasMatchingPreview);
 
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [taskId, workspaceId, onClose, notify]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId, workspaceId]);
 
-  if (!taskId) return null;
+  // Escape-to-close support
+  useEffect(() => {
+    if (!taskId) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !deleteConfirmOpen) {
+        onCloseRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [taskId, deleteConfirmOpen]);
+
+  if (!taskId || typeof document === "undefined") return null;
+
+  function markDirty() {
+    setIsDirty(true);
+    isDirtyRef.current = true;
+  }
 
   async function handleSaveChanges() {
     if (!task) return;
     setSaving(true);
     try {
-      await apiFetch(`/api/workspaces/${workspaceId}/tasks/${task.id}`, {
+      const res = await apiFetch<{
+        task: {
+          id: string;
+          title: string;
+          status: TaskStatus;
+          priority: TaskPriority;
+          version: number;
+          updatedAt: string;
+        };
+      }>(`/api/workspaces/${workspaceId}/tasks/${task.id}`, {
         method: "PATCH",
         body: JSON.stringify({
           title: title.trim(),
@@ -128,9 +222,27 @@ export function TaskDetailDrawer({
       } else if (task.status === "pending_approval" && status !== "pending_approval") {
         dispatch(adjustPendingApprovals(-1));
       }
+
+      // Update task in place WITHOUT closing or remounting the drawer
+      setTask((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: res.task.title,
+              description,
+              status: res.task.status,
+              priority: res.task.priority,
+              dueDate: dueDate || null,
+              subtasks,
+              version: res.task.version,
+              updatedAt: res.task.updatedAt,
+            }
+          : prev
+      );
+      setIsDirty(false);
+      isDirtyRef.current = false;
       notify.success("taskUpdated");
-      onTaskUpdated();
-      onClose();
+      onTaskUpdatedRef.current();
     } catch (error) {
       notify.apiError(error, "taskUpdateFailed");
     } finally {
@@ -151,8 +263,10 @@ export function TaskDetailDrawer({
       });
       dispatch(adjustPendingApprovals(-1));
       notify.success(decision === "approve" ? "taskApproved" : "taskChangesRequested");
-      onTaskUpdated();
-      onClose();
+      setShowRejectBox(false);
+      setRejectReason("");
+      onTaskUpdatedRef.current();
+      void fetchTaskDetails(task.id, undefined, true);
     } catch (error) {
       notify.apiError(error, "taskApprovalFailed");
     } finally {
@@ -192,8 +306,8 @@ export function TaskDetailDrawer({
       }
       setDeleteConfirmOpen(false);
       notify.success("taskDeleted");
-      onTaskUpdated();
-      onClose();
+      onTaskUpdatedRef.current();
+      onCloseRef.current();
     } catch (error) {
       notify.apiError(error, "taskDeleteFailed");
     } finally {
@@ -205,26 +319,45 @@ export function TaskDetailDrawer({
     if (!newSubtask.trim()) return;
     setSubtasks((prev) => [...prev, { title: newSubtask.trim(), completed: false }]);
     setNewSubtask("");
+    markDirty();
   }
 
-  return (
+  const statusOptions = TASK_STATUSES.map((s) => ({
+    value: s,
+    label: tStatus(s),
+    disabled: Boolean(s === "done" && task?.requireManagerApproval && !canApprove),
+  }));
+
+  const priorityOptions = TASK_PRIORITIES.map((p) => ({
+    value: p,
+    label: tPriority(p),
+  }));
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-end bg-amethyst-950/65 backdrop-blur-sm sm:items-stretch"
-      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[70] flex items-end justify-end bg-amethyst-950/70 backdrop-blur-sm sm:items-stretch"
+      onClick={() => onCloseRef.current()}
     >
       <div
-        className="glass-elevated flex h-[88vh] w-full max-w-xl flex-col rounded-t-2xl border-t border-amethyst-400/40 sm:h-full sm:rounded-none sm:rounded-s-2xl sm:border-s sm:border-t-0"
+        className="flex h-[90vh] w-full max-w-xl flex-col rounded-t-2xl border-t border-amethyst-300/35 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-amethyst-400/30 dark:bg-[#140B31]/95 sm:h-full sm:rounded-none sm:rounded-s-2xl sm:border-s sm:border-t-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}
         <div className="flex items-center justify-between border-b border-border/30 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Badge variant="amethyst">{task?.projectName ?? "Task Detail"}</Badge>
+          <div className="flex min-w-0 items-center gap-2">
+            <Badge variant="amethyst" className="truncate">
+              {task?.projectName ?? t("drawerApprovalGate")}
+            </Badge>
             {task?.requireManagerApproval ? (
-              <Badge variant="warning" className="text-[10px]">
+              <Badge variant="warning" className="shrink-0 text-[10px]">
                 <ShieldCheck className="h-3 w-3" />
                 {t("drawerApprovalGate")}
               </Badge>
+            ) : null}
+            {refreshing ? (
+              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-amethyst-400" />
             ) : null}
           </div>
           <div className="flex items-center gap-1.5">
@@ -239,19 +372,59 @@ export function TaskDetailDrawer({
                 <Trash2 className="h-4 w-4 text-red-400" />
               </Button>
             ) : null}
-            <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tCommon("cancel")}
+              onClick={() => onCloseRef.current()}
+            >
               <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
 
-        {/* Body */}
-        {loading || !task ? (
-          <div className="flex flex-1 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-amethyst-400" />
+        {/* Body — Skeleton ONLY on cold initial load */}
+        {initialLoading && !task ? (
+          <div className="flex-1 space-y-5 p-5">
+            <div className="h-10 w-full animate-pulse rounded-xl bg-amethyst-500/15" />
+            <div className="grid grid-cols-3 gap-3">
+              <div className="h-10 animate-pulse rounded-xl bg-amethyst-500/15" />
+              <div className="h-10 animate-pulse rounded-xl bg-amethyst-500/15" />
+              <div className="h-10 animate-pulse rounded-xl bg-amethyst-500/15" />
+            </div>
+            <div className="h-24 w-full animate-pulse rounded-xl bg-amethyst-500/15" />
+            <div className="h-28 w-full animate-pulse rounded-xl bg-amethyst-500/15" />
           </div>
-        ) : (
+        ) : loadError && !task ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <AlertTriangle className="h-8 w-8 text-amber-400" />
+            <p className="text-sm font-semibold text-foreground">{loadError}</p>
+            <Button
+              type="button"
+              variant="glass"
+              size="sm"
+              onClick={() => void fetchTaskDetails(taskId, undefined, false)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{tCommon("retry")}</span>
+            </Button>
+          </div>
+        ) : task ? (
           <div className="flex-1 space-y-6 overflow-y-auto p-5">
+            {loadError ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300">
+                <span>{loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchTaskDetails(task.id, undefined, true)}
+                  className="font-semibold underline"
+                >
+                  {tCommon("retry")}
+                </button>
+              </div>
+            ) : null}
+
             {/* Manager Change Request Banner */}
             {task.changeRequestReason ? (
               <div className="rounded-xl border border-amber-400/45 bg-amber-500/15 p-3.5 text-xs">
@@ -318,52 +491,47 @@ export function TaskDetailDrawer({
               <Input
                 label={t("titleLabel")}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  markDirty();
+                }}
                 disabled={!canWork}
               />
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
                     {t("statusLabel")}
                   </label>
-                  <select
+                  <SelectMenu
+                    ariaLabel={t("statusLabel")}
                     value={status}
                     disabled={!canWork}
-                    onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  >
-                    {TASK_STATUSES.map((s) => (
-                      <option
-                        key={s}
-                        value={s}
-                        disabled={s === "done" && task.requireManagerApproval && !canApprove}
-                      >
-                        {tStatus(s)}
-                      </option>
-                    ))}
-                  </select>
+                    options={statusOptions}
+                    onChange={(val) => {
+                      setStatus(val as TaskStatus);
+                      markDirty();
+                    }}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
                     {t("priorityLabel")}
                   </label>
-                  <select
+                  <SelectMenu
+                    ariaLabel={t("priorityLabel")}
                     value={priority}
                     disabled={!canWork}
-                    onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                  >
-                    {TASK_PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        {tPriority(p)}
-                      </option>
-                    ))}
-                  </select>
+                    options={priorityOptions}
+                    onChange={(val) => {
+                      setPriority(val as TaskPriority);
+                      markDirty();
+                    }}
+                  />
                 </div>
 
-                <div className="col-span-2 space-y-1.5 sm:col-span-1">
+                <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-muted-foreground">
                     {t("dueDateLabel")}
                   </label>
@@ -372,8 +540,11 @@ export function TaskDetailDrawer({
                     dir="ltr"
                     disabled={!canWork}
                     value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs text-foreground outline-none dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                    onChange={(e) => {
+                      setDueDate(e.target.value);
+                      markDirty();
+                    }}
+                    className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-2.5 text-xs text-foreground outline-none focus:border-amethyst-400 focus:ring-2 focus:ring-amethyst-400/30 dark:border-amethyst-400/25 dark:bg-amethyst-900/75"
                   />
                 </div>
               </div>
@@ -386,8 +557,11 @@ export function TaskDetailDrawer({
                   rows={3}
                   disabled={!canWork}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-amethyst-400 dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 p-3 text-sm text-foreground outline-none focus:border-amethyst-400 focus:ring-2 focus:ring-amethyst-400/30 dark:border-amethyst-400/25 dark:bg-amethyst-900/75"
                 />
               </div>
             </div>
@@ -400,7 +574,7 @@ export function TaskDetailDrawer({
               <ul className="space-y-1.5">
                 {subtasks.map((st, idx) => (
                   <li
-                    key={`${st.title}-${idx}`}
+                    key={`${idx}-${st.title}`}
                     className="flex items-center justify-between gap-2 rounded-lg border border-border/35 bg-white/40 px-3 py-2 text-xs dark:bg-amethyst-900/50"
                   >
                     <label className="flex flex-1 cursor-pointer items-center gap-2.5">
@@ -408,13 +582,14 @@ export function TaskDetailDrawer({
                         type="checkbox"
                         disabled={!canWork}
                         checked={st.completed}
-                        onChange={() =>
+                        onChange={() => {
                           setSubtasks((prev) =>
                             prev.map((item, i) =>
                               i === idx ? { ...item, completed: !item.completed } : item
                             )
-                          )
-                        }
+                          );
+                          markDirty();
+                        }}
                         className="h-4 w-4 accent-amethyst-600"
                       />
                       <span className={st.completed ? "line-through opacity-60" : "text-foreground"}>
@@ -424,7 +599,10 @@ export function TaskDetailDrawer({
                     {canWork ? (
                       <button
                         type="button"
-                        onClick={() => setSubtasks((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setSubtasks((prev) => prev.filter((_, i) => i !== idx));
+                          markDirty();
+                        }}
                         className="text-muted-foreground hover:text-red-400"
                         aria-label="Remove subtask"
                       >
@@ -439,6 +617,12 @@ export function TaskDetailDrawer({
                   <Input
                     value={newSubtask}
                     onChange={(e) => setNewSubtask(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addSubtask();
+                      }
+                    }}
                     placeholder={t("addSubtaskPlaceholder")}
                     className="h-9 text-xs"
                   />
@@ -450,7 +634,12 @@ export function TaskDetailDrawer({
             </div>
 
             {canWork ? (
-              <div className="flex justify-end">
+              <div className="flex items-center justify-end gap-2">
+                {isDirty ? (
+                  <span className="text-[11px] font-medium text-amber-400">
+                    {tCommon("unsavedChanges")}
+                  </span>
+                ) : null}
                 <Button type="button" onClick={handleSaveChanges} disabled={saving}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   <span>{tCommon("save")}</span>
@@ -509,7 +698,7 @@ export function TaskDetailDrawer({
               </form>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
 
       <ConfirmDialog
@@ -522,6 +711,7 @@ export function TaskDetailDrawer({
         onConfirm={handleConfirmDeleteTask}
         onCancel={() => setDeleteConfirmOpen(false)}
       />
-    </div>
+    </div>,
+    document.body
   );
 }

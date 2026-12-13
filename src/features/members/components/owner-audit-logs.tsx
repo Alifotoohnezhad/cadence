@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
-import { Download, ScrollText, Search, ShieldCheck } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { ChevronDown, Download, FileSpreadsheet, FileText, ScrollText, Search, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
+import { SelectMenu } from "@/components/ui/select-menu";
 import type { WorkspaceRole } from "@/types/domain";
 
 export interface OwnerAuditLogDTO {
@@ -26,11 +28,19 @@ interface OwnerAuditLogsViewProps {
 }
 
 export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsViewProps) {
+  const locale = useLocale();
   const t = useTranslations("audit");
+  const tAnalytics = useTranslations("analytics");
   const tRoles = useTranslations("roles");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [entityFilter, setEntityFilter] = useState("all");
+
+  const triggerExport = (format: "xlsx" | "csv") => {
+    window.location.assign(
+      `/api/workspaces/${workspaceId}/export?format=${format}&scope=audit&locale=${locale}`
+    );
+  };
 
   const filtered = initialLogs.filter((log) => {
     if (roleFilter !== "all" && log.actorRole !== roleFilter) return false;
@@ -62,12 +72,33 @@ export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsV
           <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <Button variant="glass" size="sm" asChild>
-          <a href={`/api/workspaces/${workspaceId}/audit-logs?format=csv`}>
-            <Download className="h-4 w-4 text-amethyst-400" />
-            <span>{t("exportCsv")}</span>
-          </a>
-        </Button>
+        <DropdownMenu
+          align="end"
+          minWidth={230}
+          trigger={
+            <Button variant="glass" size="sm" type="button">
+              <Download className="h-4 w-4 text-amethyst-400" />
+              <span>{tAnalytics("exportBtn")}</span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-75" />
+            </Button>
+          }
+          items={[
+            {
+              id: "xlsx",
+              label: tAnalytics("exportXlsx"),
+              description: tAnalytics("exportXlsxDesc"),
+              icon: <FileSpreadsheet className="h-4 w-4 text-emerald-400" />,
+              onSelect: () => triggerExport("xlsx"),
+            },
+            {
+              id: "csv",
+              label: t("exportCsv"),
+              description: tAnalytics("exportCsvDesc"),
+              icon: <FileText className="h-4 w-4 text-amethyst-400" />,
+              onSelect: () => triggerExport("csv"),
+            },
+          ]}
+        />
       </div>
 
       {/* Filters Toolbar */}
@@ -82,33 +113,39 @@ export function OwnerAuditLogsView({ workspaceId, initialLogs }: OwnerAuditLogsV
           />
         </div>
 
-        <select
-          aria-label={t("allRoles")}
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
-        >
-          <option value="all">{t("allRoles")}</option>
-          <option value="owner">{tRoles("owner")}</option>
-          <option value="admin">{tRoles("admin")}</option>
-          <option value="manager">{tRoles("manager")}</option>
-          <option value="member">{tRoles("member")}</option>
-          <option value="guest">{tRoles("guest")}</option>
-        </select>
+        <div className="w-40">
+          <SelectMenu
+            size="sm"
+            ariaLabel={t("allRoles")}
+            value={roleFilter}
+            onChange={setRoleFilter}
+            options={[
+              { value: "all", label: t("allRoles") },
+              { value: "owner", label: tRoles("owner") },
+              { value: "admin", label: tRoles("admin") },
+              { value: "manager", label: tRoles("manager") },
+              { value: "member", label: tRoles("member") },
+              { value: "guest", label: tRoles("guest") },
+            ]}
+          />
+        </div>
 
-        <select
-          aria-label={t("allEntities")}
-          value={entityFilter}
-          onChange={(e) => setEntityFilter(e.target.value)}
-          className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
-        >
-          <option value="all">{t("allEntities")}</option>
-          <option value="workspace">Workspace</option>
-          <option value="project">Project</option>
-          <option value="task">Task</option>
-          <option value="member">Member</option>
-          <option value="invitation">Invitation</option>
-        </select>
+        <div className="w-40">
+          <SelectMenu
+            size="sm"
+            ariaLabel={t("allEntities")}
+            value={entityFilter}
+            onChange={setEntityFilter}
+            options={[
+              { value: "all", label: t("allEntities") },
+              { value: "workspace", label: t("entityWorkspace") },
+              { value: "project", label: t("entityProject") },
+              { value: "task", label: t("entityTask") },
+              { value: "member", label: t("entityMember") },
+              { value: "invitation", label: t("entityInvitation") },
+            ]}
+          />
+        </div>
       </GlassCard>
 
       {/* Logs Table */}

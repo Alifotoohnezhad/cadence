@@ -3,6 +3,7 @@ import { z } from "zod";
 import { handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
+import { hasPermission } from "@/lib/permissions/rbac";
 import { NotificationModel } from "@/models";
 
 interface RouteContext {
@@ -24,9 +25,11 @@ export async function GET(request: Request, context: RouteContext) {
     const { searchParams } = new URL(request.url);
     const unreadOnly = searchParams.get("unreadOnly") === "true";
 
+    const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
     const filter: Record<string, unknown> = {
       workspaceId: access.workspaceId,
       recipientId: user.id,
+      ...(!canViewApprovalQueue ? { type: { $ne: "task_submitted_for_approval" } } : {}),
     };
     if (unreadOnly) {
       filter.readAt = null;
@@ -38,6 +41,7 @@ export async function GET(request: Request, context: RouteContext) {
         workspaceId: access.workspaceId,
         recipientId: user.id,
         readAt: null,
+        ...(!canViewApprovalQueue ? { type: { $ne: "task_submitted_for_approval" } } : {}),
       }),
     ]);
 

@@ -316,5 +316,32 @@ export function renderLocalizedEmail(event: CadenceEmailEvent, locale: LocaleCod
         text: `${heading}\n${event.loginUrl}`,
       };
     }
+
+    case "password_reset": {
+      const minutes = event.expiresInMinutes ?? 30;
+      const subject = isFa
+        ? "لینک بازیابی رمز عبور حساب Cadence"
+        : "Reset your Cadence password";
+      const heading = isFa ? "درخواست بازیابی رمز عبور" : "Reset your password";
+      const bodyHtml = isFa
+        ? `<p style="margin:0;">سلام <strong>${escapeHtml(event.recipientName)}</strong>، درخواستی برای بازیابی رمز عبور حساب Cadence شما ثبت شده است. برای تعیین رمز عبور جدید روی دکمه زیر کلیک کنید. اگر شما این درخواست را ثبت نکرده‌اید، این ایمیل را نادیده بگیرید.</p>`
+        : `<p style="margin:0;">Hi <strong>${escapeHtml(event.recipientName)}</strong>, we received a request to reset your Cadence password. Click the button below to choose a new password. If you did not request this, you can safely ignore this email.</p>`;
+      const footerNote = isFa
+        ? `این لینک یک‌بارمصرف تا ${minutes} دقیقه آینده معتبر است.`
+        : `This single-use link expires in ${minutes} minutes.`;
+
+      return {
+        subject,
+        html: renderEmailShell({
+          locale,
+          heading,
+          bodyHtml,
+          ctaLabel: isFa ? "تعیین رمز عبور جدید" : "Reset Password",
+          ctaUrl: event.resetUrl,
+          footerNote,
+        }),
+        text: `${heading}\n${event.resetUrl}`,
+      };
+    }
   }
 }

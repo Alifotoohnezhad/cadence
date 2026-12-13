@@ -1,6 +1,6 @@
 import { handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/permissions/rbac";
+import { assertPermission, hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { ActivityLogModel, InvitationModel, MembershipModel, UserModel } from "@/models";
 
@@ -14,9 +14,12 @@ export async function GET(request: Request, context: RouteContext) {
     const { workspaceId } = await context.params;
     const access = await requireWorkspaceAccess(workspaceId, user.id);
 
+    assertPermission(access, "member:view");
+
     await connectToDatabase();
 
     const canManage = hasPermission(access, "member:manage");
+    const canViewEmails = hasPermission(access, "member:view_emails");
     const canViewAudit = hasPermission(access, "audit:view");
 
     const [memberships, pendingInvitations, auditLogs] = await Promise.all([
@@ -57,15 +60,16 @@ export async function GET(request: Request, context: RouteContext) {
 
     return ok({
       members: memberships.map((m) => {
-        const u = userMap.get(m.userId.toString());
+        const uid = m.userId.toString();
+        const u = userMap.get(uid);
         return {
           membershipId: m._id.toString(),
-          userId: m.userId.toString(),
+          userId: uid,
           name: u?.name ?? "Cadence User",
-          email: u?.email ?? "",
+          email: canViewEmails || uid === user.id ? (u?.email ?? "") : "",
           image: u?.image ?? null,
           role: m.role,
-          customPermissions: m.customPermissions ?? {},
+          customPermissions: canManage ? (m.customPermissions ?? {}) : {},
           joinedAt: m.createdAt.toISOString(),
         };
       }),

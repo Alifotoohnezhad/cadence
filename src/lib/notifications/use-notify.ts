@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ApiClientError } from "@/lib/http/api-client";
@@ -8,6 +8,10 @@ import { ApiClientError } from "@/lib/http/api-client";
 export type ToastMessageKey =
   | "profileUpdated"
   | "profileUpdateFailed"
+  | "avatarUpdated"
+  | "avatarRemoved"
+  | "avatarInvalidType"
+  | "avatarTooLarge"
   | "workspaceUpdated"
   | "workspaceUpdateFailed"
   | "workspaceCreated"
@@ -15,8 +19,13 @@ export type ToastMessageKey =
   | "workspaceArchiveFailed"
   | "passwordUpdated"
   | "passwordUpdateFailed"
+  | "passwordResetSuccess"
+  | "passwordResetFailed"
   | "signedOutOtherDevices"
   | "signOutOtherDevicesFailed"
+  | "sessionRevoked"
+  | "accountDisconnected"
+  | "accountDisconnectFailed"
   | "paletteApplied"
   | "memberUpdated"
   | "memberUpdateFailed"
@@ -60,7 +69,10 @@ export type ToastMessageKey =
   | "demoLoginSuccess"
   | "demoLoginFailed"
   | "oauthStartFailed"
+  | "oauthNotConfigured"
   | "forgotPasswordSent"
+  | "exportSuccess"
+  | "exportFailed"
   | "rateLimited"
   | "genericError";
 
@@ -76,27 +88,38 @@ const API_ERROR_CODE_MAP: Record<string, string> = {
   TENANT_ACCESS_DENIED: "apiForbidden",
   INVALID_PASSWORD: "apiInvalidPassword",
   EMAIL_EXISTS: "apiEmailExists",
+  EMAIL_ALREADY_EXISTS: "apiEmailExists",
+  DUPLICATE_RECORD: "apiConflict",
   RATE_LIMITED: "apiRateLimited",
   INVITE_EXPIRED: "apiInviteExpired",
   INVITATION_EXPIRED: "apiInviteExpired",
   INVITE_NOT_FOUND: "apiInviteNotFound",
   INVITATION_UNAVAILABLE: "apiInviteNotFound",
+  INVITATION_ALREADY_EXISTS: "apiInviteAlreadyExists",
+  ALREADY_MEMBER: "apiAlreadyMember",
   INVALID_TOKEN: "apiInviteNotFound",
-  EMAIL_MISMATCH: "apiForbidden",
+  EMAIL_MISMATCH: "apiEmailMismatch",
   APPROVAL_REQUIRED: "apiApprovalRequired",
   MANAGER_APPROVAL_REQUIRED: "apiApprovalRequired",
+  APPROVAL_QUEUE_FORBIDDEN: "apiApprovalQueueForbidden",
   CONFLICT: "apiConflict",
   VERSION_CONFLICT: "apiConflict",
   VALIDATION_ERROR: "apiValidationError",
   NOT_FOUND: "apiNotFound",
+  OAUTH_NOT_CONFIGURED: "apiOAuthUnavailable",
+  OAUTH_EMAIL_REQUIRED: "apiOAuthEmailRequired",
+  OAUTH_EMAIL_UNVERIFIED: "apiOAuthEmailUnverified",
+  OAUTH_ACCOUNT_ALREADY_LINKED: "apiOAuthAlreadyLinked",
+  LAST_AUTH_METHOD: "apiLastAuthMethod",
+  RESET_TOKEN_INVALID: "apiResetTokenInvalid",
 };
 
 type TranslationValues = Record<string, string | number | Date>;
 
 /**
  * Centralized typed notification service.
- * Ensures every toast, alert, and API error message uses the active user's
- * selected language (Persian RTL or English LTR) with zero hardcoded UI strings.
+ * Memoized return object guarantees referential stability so consumers can safely
+ * reference `notify` without triggering unnecessary React effect re-runs.
  */
 export function useNotify() {
   const tToasts = useTranslations("toasts");
@@ -154,5 +177,8 @@ export function useNotify() {
     [tErrors, tToasts]
   );
 
-  return { success, info, warning, error, apiError };
+  return useMemo(
+    () => ({ success, info, warning, error, apiError }),
+    [success, info, warning, error, apiError]
+  );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { connectToDatabase } from "@/lib/db/connect";
+import { canViewTaskItem } from "@/lib/permissions/rbac";
 import { TaskModel } from "@/models/Task.model";
 import { BilingualCalendar } from "@/features/calendar/components/bilingual-calendar";
 
@@ -18,19 +19,33 @@ interface CalendarPageProps {
 export default async function CalendarPage({ params }: CalendarPageProps) {
   const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
+  const currentUserId = session.user.id;
 
   const { workspaceSlug } = await params;
   const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
 
   await connectToDatabase();
 
-  const tasks = await TaskModel.find({
+  const rawTasks = await TaskModel.find({
     workspaceId: access.workspaceId,
     dueDate: { $ne: null },
     deletedAt: null,
   })
-    .select("_id projectId title status priority dueDate")
+    .select("_id projectId title status priority dueDate assigneeIds reporterId submittedById")
     .lean();
+
+  const tasks = rawTasks.filter((t) =>
+    canViewTaskItem(
+      access,
+      {
+        status: t.status,
+        assigneeIds: t.assigneeIds.map((id) => id.toString()),
+        reporterId: t.reporterId?.toString() ?? null,
+        submittedById: t.submittedById?.toString() ?? null,
+      },
+      currentUserId
+    )
+  );
 
   return (
     <BilingualCalendar

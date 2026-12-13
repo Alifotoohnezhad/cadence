@@ -46,7 +46,7 @@ export async function registerUserWithEmail(input: RegisterApiInput): Promise<Sa
     id: created._id.toString(),
     name: created.name,
     email: created.email,
-    image: created.image,
+    image: created.image ?? undefined,
   };
 }
 
@@ -69,43 +69,200 @@ export async function verifyUserCredentials(
     return null;
   }
 
+  await UserModel.updateOne(
+    { _id: user._id },
+    { $set: { lastLoginAt: new Date(), lastActivityAt: new Date() } }
+  ).catch(() => null);
+
   return {
     id: user._id.toString(),
     name: user.name,
     email: user.email,
-    image: user.image,
+    image: user.image ?? undefined,
   };
 }
 
 export async function upsertOAuthUser(profile: {
+  provider: "google" | "github";
+  providerAccountId: string;
   email: string;
+  emailVerified: boolean;
   name?: string | null;
   image?: string | null;
+  linkToUserId?: string | null;
 }): Promise<SafeUserDTO> {
   await connectToDatabase();
 
   const email = profile.email.toLowerCase().trim();
-  const user = await UserModel.findOneAndUpdate(
-    { email },
-    {
-      $setOnInsert: {
-        email,
-        name: profile.name?.trim() || email.split("@")[0] || "Cadence User",
-        emailVerified: new Date(),
-        preferredLocale: "en",
-        preferredTheme: "dark",
+  const now = new Date();
+
+  // 1. Check if this exact OAuth provider account is already linked to a user
+  const linkedUser = await UserModel.findOne({
+    connectedAccounts: {
+      $elemMatch: {
+        provider: profile.provider,
+        providerAccountId: profile.providerAccountId,
       },
-      ...(profile.image ? { $set: { image: profile.image } } : {}),
     },
-    { upsert: true, new: true }
-  );
+  });
+
+  // Explicit account-linking mode from authenticated Settings page
+  if (profile.linkToUserId) {
+    if (linkedUser && linkedUser._id.toString() !== profile.linkToUserId) {
+      throw new AppError(
+        "OAUTH_ALREADY_LINKED",
+        "This external account is already connected to another Cadence user.",
+        409
+      );
+    }
+
+    const currentUser = await UserModel.findById(profile.linkToUserId);
+    if (!currentUser) {
+      throw new AppError("USER_NOT_FOUND", "Account not found.", 404);
+    }
+
+    const alreadyHasProvider = (currentUser.connectedAccounts ?? []).some(
+      (a) => a.provider === profile.provider
+    );
+    if (!alreadyHasProvider) {
+      currentUser.connectedAccounts.push({
+        provider: profile.provider,
+        providerAccountId: profile.providerAccountId,
+        email,
+        connectedAt: now,
+      });
+    }
+    if (!currentUser.image && profile.image) {
+      currentUser.image = profile.image;
+    }
+    currentUser.lastActivityAt = now;
+    await currentUser.save();
+
+    return {
+      id: currentUser._id.toString(),
+      name: currentUser.name,
+      email: currentUser.email,
+      image: currentUser.image ?? undefined,
+    };
+  }
+
+  // 2. Returning user signing in with an already-linked OAuth provider
+  if (linkedUser) {
+    linkedUser.lastLoginAt = now;
+    linkedUser.lastActivityAt = now;
+    if (!linkedUser.image && profile.image) {
+      linkedUser.image = profile.image;
+    }
+    await linkedUser.save();
+
+    return {
+      id: linkedUser._id.toString(),
+      name: linkedUser.name,
+      email: linkedUser.email,
+      image: linkedUser.image ?? undefined,
+    };
+  }
+
+  // 3. Check if an account with the same email already exists
+  const existingByEmail = await UserModel.findOne({ email });
+  if (existingByEmail) {
+    // SECURITY: Never auto-link OAuth to an existing account if the OAuth email is unverified!
+    if (!profile.emailVerified) {
+      throw new AppError(
+        "OAUTH_EMAIL_UNVERIFIED",
+        "Your external provider email must be verified before linking to an existing account.",
+        403
+      );
+    }
+
+    existingByEmail.connectedAccounts = [
+      ...(existingByEmail.connectedAccounts ?? []).filter((a) => a.provider !== profile.provider),
+      {
+        provider: profile.provider,
+        providerAccountId: profile.providerAccountId,
+        email,
+        connectedAt: now,
+      },
+    ];
+    if (!existingByEmail.emailVerified) {
+      existingByEmail.emailVerified = now;
+    }
+    if (!existingByEmail.image && profile.image) {
+      existingByEmail.image = profile.image;
+    }
+    existingByEmail.lastLoginAt = now;
+    existingByEmail.lastActivityAt = now;
+    await existingByEmail.save();
+
+    return {
+      id: existingByEmail._id.toString(),
+      name: existingByEmail.name,
+      email: existingByEmail.email,
+      image: existingByEmail.image ?? undefined,
+    };
+  }
+
+  // 4. First-time registration via OAuth (always requires a verified email)
+  if (!profile.emailVerified) {
+    throw new AppError(
+      "OAUTH_EMAIL_UNVERIFIED",
+      "A verified email address is required to register with this provider.",
+      403
+    );
+  }
+
+  const created = await UserModel.create({
+    email,
+    name: profile.name?.trim() || email.split("@")[0] || "Cadence User",
+    image: profile.image ?? null,
+    emailVerified: now,
+    preferredLocale: "en",
+    preferredTheme: "dark",
+    connectedAccounts: [
+      {
+        provider: profile.provider,
+        providerAccountId: profile.providerAccountId,
+        email,
+        connectedAt: now,
+      },
+    ],
+    lastLoginAt: now,
+    lastActivityAt: now,
+  });
 
   return {
-    id: user._id.toString(),
-    name: user.name,
-    email: user.email,
-    image: user.image,
+    id: created._id.toString(),
+    name: created.name,
+    email: created.email,
+    image: created.image ?? undefined,
   };
+}
+
+export async function disconnectOAuthProvider(
+  userId: string,
+  provider: "google" | "github"
+): Promise<void> {
+  await connectToDatabase();
+  const user = await UserModel.findById(userId).select("+passwordHash");
+  if (!user) {
+    throw new AppError("USER_NOT_FOUND", "User account not found.", 404);
+  }
+
+  const remainingAccounts = (user.connectedAccounts ?? []).filter((a) => a.provider !== provider);
+  const hasPassword = Boolean(user.passwordHash && user.passwordHash.length > 0);
+
+  // SECURITY: Prevent locking users out by blocking disconnect of their sole working auth method
+  if (!hasPassword && remainingAccounts.length === 0) {
+    throw new AppError(
+      "LAST_AUTH_METHOD",
+      "You cannot disconnect your only sign-in method. Set a password first.",
+      400
+    );
+  }
+
+  user.connectedAccounts = remainingAccounts;
+  user.lastActivityAt = new Date();
+  await user.save();
 }
 
 /**
@@ -356,7 +513,7 @@ export async function ensureDemoWorkspace(): Promise<{
       id: owner._id.toString(),
       name: owner.name,
       email: owner.email,
-      image: owner.image,
+      image: owner.image ?? undefined,
     },
     workspaceSlug: workspace.slug,
   };

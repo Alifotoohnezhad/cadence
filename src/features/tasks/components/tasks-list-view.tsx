@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Calendar, CheckSquare, Search, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +34,6 @@ export function TasksListView({
   canDelete,
   canWork,
 }: TasksListViewProps) {
-  const router = useRouter();
   const t = useTranslations("tasks");
   const tStatus = useTranslations("statuses");
   const tPriority = useTranslations("priorities");
@@ -45,6 +43,23 @@ export function TasksListView({
   const [search, setSearch] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
+  const handleCloseDrawer = useCallback(() => setSelectedTaskId(null), []);
+
+  const refreshTasks = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ tasks: TaskItemDTO[] }>(
+        `/api/workspaces/${workspaceId}/tasks?limit=100`
+      );
+      setTasks(res.tasks);
+    } catch {
+      // Preserve current list on transient network error
+    }
+  }, [workspaceId]);
+
+  const selectedTaskPreview = selectedTaskId
+    ? tasks.find((item) => item.id === selectedTaskId) ?? null
+    : null;
+
   const filtered = tasks.filter((t) => {
     if (search.trim() && !t.title.toLowerCase().includes(search.toLowerCase())) return false;
     if (tab === "mine") return t.assignees.some((a) => a.id === currentUserId);
@@ -53,18 +68,6 @@ export function TasksListView({
     if (tab === "done") return t.status === "done";
     return true;
   });
-
-  async function refreshTasks() {
-    try {
-      const res = await apiFetch<{ tasks: TaskItemDTO[] }>(
-        `/api/workspaces/${workspaceId}/tasks?limit=100`
-      );
-      setTasks(res.tasks);
-      router.refresh();
-    } catch {
-      router.refresh();
-    }
-  }
 
   const tabs: Array<{ id: FilterTab; label: string }> = [
     { id: "all", label: t("tabAll", { count: tasks.length }) },
@@ -208,10 +211,11 @@ export function TasksListView({
         <LazyTaskDetailDrawer
           workspaceId={workspaceId}
           taskId={selectedTaskId}
+          initialTaskPreview={selectedTaskPreview}
           canApprove={canApprove}
           canDelete={canDelete}
           canWork={canWork}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={handleCloseDrawer}
           onTaskUpdated={refreshTasks}
         />
       ) : null}

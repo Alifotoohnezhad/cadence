@@ -23,9 +23,13 @@ export async function GET(request: Request) {
         name: user.name,
         email: user.email,
         image: user.image ?? null,
+        emailVerified: Boolean(user.emailVerified),
         preferredLocale: user.preferredLocale,
         preferredTheme: user.preferredTheme,
         emailNotificationsEnabled: user.emailNotificationsEnabled ?? true,
+        createdAt: user.createdAt?.toISOString() ?? null,
+        lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+        lastActivityAt: user.lastActivityAt?.toISOString() ?? null,
       },
     });
   } catch (error) {
@@ -39,8 +43,9 @@ export async function PATCH(request: Request) {
     const parsed = updateProfileSchema.parse(await request.json());
     await connectToDatabase();
 
-    const updateSet: Record<string, unknown> = {};
+    const updateSet: Record<string, unknown> = { lastActivityAt: new Date() };
     if (parsed.name !== undefined) updateSet.name = parsed.name;
+    if (parsed.image !== undefined) updateSet.image = parsed.image;
     if (parsed.preferredLocale !== undefined) updateSet.preferredLocale = parsed.preferredLocale;
     if (parsed.preferredTheme !== undefined) updateSet.preferredTheme = parsed.preferredTheme;
     if (parsed.emailNotificationsEnabled !== undefined) {

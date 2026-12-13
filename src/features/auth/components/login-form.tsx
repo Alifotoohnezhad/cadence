@@ -15,12 +15,48 @@ import { DemoLoginButton } from "@/features/auth/components/demo-login-button";
 import { loginSchema, type LoginInput } from "@/features/auth/validations/auth.schema";
 import { useNotify } from "@/lib/notifications/use-notify";
 
-export function LoginForm() {
+interface LoginFormProps {
+  callbackUrl?: string;
+  defaultEmail?: string;
+  initialErrorCode?: string;
+}
+
+export function LoginForm({ callbackUrl, defaultEmail = "", initialErrorCode }: LoginFormProps) {
   const t = useTranslations("auth");
   const tToasts = useTranslations("toasts");
+  const tErrors = useTranslations("errors");
   const notify = useNotify();
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
+
+  const resolveInitialError = (code?: string): string | null => {
+    if (!code) return null;
+    if (code === "session_expired") return tErrors("apiSessionExpired");
+    if (code === "OAuthEmailRequired") return tErrors("apiOAuthEmailRequired");
+    if (code === "OAUTH_EMAIL_UNVERIFIED") return tErrors("apiOAuthEmailUnverified");
+    if (code === "OAUTH_ALREADY_LINKED" || code === "OAuthAccountNotLinked") {
+      return tErrors("apiOAuthAlreadyLinked");
+    }
+    if (code === "Configuration" || code === "OAuthNotConfigured") {
+      return tErrors("apiOAuthUnavailable");
+    }
+    return tToasts("oauthStartFailed");
+  };
+
+  const [formError, setFormError] = useState<string | null>(() =>
+    resolveInitialError(initialErrorCode)
+  );
+
+  const safeTarget =
+    callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+      ? callbackUrl
+      : "/app";
+
+  const registerHref = callbackUrl
+    ? `/register?${new URLSearchParams({
+        callbackUrl: safeTarget,
+        ...(defaultEmail ? { email: defaultEmail } : {}),
+      }).toString()}`
+    : "/register";
 
   const {
     register,
@@ -28,7 +64,7 @@ export function LoginForm() {
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { email: defaultEmail, password: "" },
   });
 
   const onSubmit = async (values: LoginInput) => {
@@ -47,7 +83,7 @@ export function LoginForm() {
 
     await fetch("/api/auth/token/issue", { method: "POST", credentials: "include" }).catch(() => null);
     notify.success("loginSuccess");
-    router.push("/app");
+    router.push(safeTarget);
     router.refresh();
   };
 
@@ -58,7 +94,7 @@ export function LoginForm() {
         <p className="text-xs text-muted-foreground">{t("loginSubtitle")}</p>
       </div>
 
-      <OAuthButtons callbackUrl="/onboarding" />
+      <OAuthButtons callbackUrl={callbackUrl ?? "/onboarding"} />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         {formError && (
@@ -123,7 +159,7 @@ export function LoginForm() {
       <p className="text-center text-xs text-muted-foreground">
         {t("noAccount")}{" "}
         <Link
-          href="/register"
+          href={registerHref}
           className="font-semibold text-amethyst-400 transition-colors hover:text-amethyst-300"
         >
           {t("createWorkspaceLink")}

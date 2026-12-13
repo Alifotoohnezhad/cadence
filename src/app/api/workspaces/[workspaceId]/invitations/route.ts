@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
-import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { apiSuccess, AppError, handleApiError } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
+import { connectToDatabase } from "@/lib/db/connect";
 import { sendWorkspaceInvitationEmail } from "@/lib/email/email.service";
 import { clientEnv } from "@/lib/env";
 import { assertPermission } from "@/lib/permissions/rbac";
-import { ActivityLogModel, InvitationModel } from "@/models";
+import { ActivityLogModel, InvitationModel, MembershipModel, UserModel } from "@/models";
 import { inviteMemberSchema } from "@/features/workspaces/validations/workspace.schema";
 
 export async function POST(
@@ -20,6 +21,53 @@ export async function POST(
 
     const body: unknown = await request.json();
     const parsed = inviteMemberSchema.parse(body);
+
+    // Prevent privilege escalation: only Workspace Owner can invite another Admin
+    if (parsed.role === "admin" && access.role !== "owner") {
+      throw new AppError(
+        "FORBIDDEN",
+        "Only the Workspace Owner can invite another Administrator.",
+        403
+      );
+    }
+
+    await connectToDatabase();
+
+    // Prevent inviting someone who is already a workspace member
+    const existingUser = await UserModel.findOne({ email: parsed.email }).select("_id").lean();
+    if (existingUser) {
+      const existingMembership = await MembershipModel.findOne({
+        workspaceId: access.workspaceId,
+        userId: existingUser._id,
+      })
+        .select("_id")
+        .lean();
+      if (existingMembership) {
+        throw new AppError(
+          "ALREADY_MEMBER",
+          "This user is already a member of this workspace.",
+          409
+        );
+      }
+    }
+
+    // Prevent duplicate active pending invitations for the same workspace & email
+    const existingInvite = await InvitationModel.findOne({
+      workspaceId: access.workspaceId,
+      email: parsed.email,
+      acceptedAt: null,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    })
+      .select("_id")
+      .lean();
+    if (existingInvite) {
+      throw new AppError(
+        "INVITATION_ALREADY_EXISTS",
+        "An active pending invitation already exists for this email address.",
+        409
+      );
+    }
 
     const rawToken = crypto.randomBytes(24).toString("hex");
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");

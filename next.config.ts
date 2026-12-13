@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   devIndicators: false,
-  serverExternalPackages: ["mongoose", "pino"],
+  serverExternalPackages: ["mongoose", "pino", "exceljs"],
   experimental: {
     optimizePackageImports: [
       "lucide-react",

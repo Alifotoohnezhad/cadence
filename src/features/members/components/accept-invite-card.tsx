@@ -3,14 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Loader2, ShieldAlert, UserPlus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, LogOut, ShieldAlert, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CadenceLogo } from "@/components/ui/cadence-logo";
 import { GlassCard } from "@/components/ui/glass-card";
 import { apiFetch } from "@/lib/http/api-client";
 import { useNotify } from "@/lib/notifications/use-notify";
+import { cadenceApi } from "@/store/api/cadence.api";
+import { useAppDispatch } from "@/store/hooks";
+import { clearUser } from "@/store/slices/user.slice";
+import { clearWorkspace } from "@/store/slices/workspace.slice";
 import type { WorkspaceRole } from "@/types/domain";
 
 interface InviteInfo {
@@ -24,17 +29,21 @@ interface InviteInfo {
 export function AcceptInviteCard({
   token,
   isAuthenticated,
+  currentUserEmail,
 }: {
   token: string;
   isAuthenticated: boolean;
+  currentUserEmail: string | null;
 }) {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const notify = useNotify();
   const t = useTranslations("invite");
   const tAuth = useTranslations("auth");
   const tRoles = useTranslations("roles");
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
+  const [switching, setSwitching] = useState<"login" | "register" | null>(null);
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +61,22 @@ export function AcceptInviteCard({
       .finally(() => setLoading(false));
   }, [token, t]);
 
+  const invitePath = `/invite/${encodeURIComponent(token)}`;
+  const buildAuthHref = (route: "/login" | "/register", invitedEmail: string) => {
+    const qs = new URLSearchParams({
+      callbackUrl: invitePath,
+      email: invitedEmail,
+    });
+    return `${route}?${qs.toString()}`;
+  };
+
+  const isEmailMismatch = Boolean(
+    isAuthenticated &&
+      info &&
+      currentUserEmail &&
+      currentUserEmail.trim().toLowerCase() !== info.invitedEmail.trim().toLowerCase()
+  );
+
   async function handleAccept() {
     setAccepting(true);
     try {
@@ -67,6 +92,19 @@ export function AcceptInviteCard({
     } finally {
       setAccepting(false);
     }
+  }
+
+  async function handleSwitchAccount(target: "login" | "register") {
+    if (!info) return;
+    setSwitching(target);
+    dispatch(clearUser());
+    dispatch(clearWorkspace());
+    dispatch(cadenceApi.util.resetApiState());
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => null);
+    await signOut({ redirect: false }).catch(() => null);
+    const nextUrl = buildAuthHref(target === "login" ? "/login" : "/register", info.invitedEmail);
+    router.push(nextUrl);
+    router.refresh();
   }
 
   return (
@@ -108,7 +146,57 @@ export function AcceptInviteCard({
               </Badge>
             </div>
 
-            {isAuthenticated ? (
+            {isEmailMismatch && currentUserEmail ? (
+              <div className="space-y-3.5 pt-1">
+                <div
+                  role="alert"
+                  className="space-y-1.5 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-start text-xs"
+                >
+                  <div className="flex items-center gap-2 font-bold text-amber-300">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{t("wrongAccountTitle")}</span>
+                  </div>
+                  <p className="leading-relaxed text-muted-foreground">
+                    {t("wrongAccountDesc", {
+                      currentEmail: currentUserEmail,
+                      invitedEmail: info.invitedEmail,
+                    })}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="w-full"
+                    disabled={switching !== null}
+                    onClick={() => handleSwitchAccount("login")}
+                  >
+                    {switching === "login" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <LogOut className="h-4 w-4" />
+                    )}
+                    <span>{t("switchSignInBtn")}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="glass"
+                    size="md"
+                    className="w-full"
+                    disabled={switching !== null}
+                    onClick={() => handleSwitchAccount("register")}
+                  >
+                    {switching === "register" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                    <span>{t("switchRegisterBtn")}</span>
+                  </Button>
+                </div>
+              </div>
+            ) : isAuthenticated ? (
               <Button className="w-full" size="lg" disabled={accepting} onClick={handleAccept}>
                 {accepting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -124,10 +212,14 @@ export function AcceptInviteCard({
                 </p>
                 <div className="flex gap-2">
                   <Button variant="glass" className="flex-1" asChild>
-                    <Link href="/login">{tAuth("signInCta")}</Link>
+                    <Link href={buildAuthHref("/login", info.invitedEmail)}>
+                      {tAuth("signInCta")}
+                    </Link>
                   </Button>
                   <Button className="flex-1" asChild>
-                    <Link href="/register">{tAuth("signUpCta")}</Link>
+                    <Link href={buildAuthHref("/register", info.invitedEmail)}>
+                      {tAuth("signUpCta")}
+                    </Link>
                   </Button>
                 </div>
               </div>

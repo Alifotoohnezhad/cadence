@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { getOAuthProviderStatus } from "@/lib/auth/oauth-helpers";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
@@ -33,7 +34,9 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
       .select("name defaultInviteRole")
       .lean(),
     UserModel.findById(session.user.id)
-      .select("name email emailNotificationsEnabled")
+      .select(
+        "+passwordHash name email image emailVerified emailNotificationsEnabled connectedAccounts createdAt lastLoginAt lastActivityAt"
+      )
       .lean(),
   ]);
 
@@ -42,10 +45,22 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
       workspaceId={access.workspaceId}
       workspaceName={workspace?.name ?? access.workspaceName}
       workspaceSlug={access.workspaceSlug}
+      userRole={access.role}
       defaultInviteRole={workspace?.defaultInviteRole ?? "member"}
       userName={liveUser?.name ?? session.user.name ?? "Cadence User"}
       userEmail={liveUser?.email ?? session.user.email ?? ""}
+      userImage={liveUser?.image ?? null}
+      emailVerified={Boolean(liveUser?.emailVerified)}
+      hasPassword={Boolean(liveUser?.passwordHash)}
+      createdAt={liveUser?.createdAt?.toISOString() ?? null}
+      lastLoginAt={liveUser?.lastLoginAt?.toISOString() ?? null}
       emailNotificationsEnabled={liveUser?.emailNotificationsEnabled ?? true}
+      connectedAccounts={(liveUser?.connectedAccounts ?? []).map((a) => ({
+        provider: a.provider,
+        email: a.email ?? null,
+        connectedAt: a.connectedAt?.toISOString() ?? null,
+      }))}
+      availableProviders={getOAuthProviderStatus()}
       canUpdateWorkspace={hasPermission(access, "workspace:update")}
       canDeleteWorkspace={hasPermission(access, "workspace:delete")}
     />

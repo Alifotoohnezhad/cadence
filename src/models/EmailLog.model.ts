@@ -10,7 +10,8 @@ export type EmailEventType =
   | "task_pending_approval"
   | "role_changed"
   | "member_removed"
-  | "password_changed";
+  | "password_changed"
+  | "password_reset";
 
 export type EmailDeliveryStatus = "sent" | "failed" | "skipped";
 
@@ -48,6 +49,7 @@ const EmailLogSchema = new Schema<IEmailLog>(
         "role_changed",
         "member_removed",
         "password_changed",
+        "password_reset",
       ],
       required: true,
       index: true,

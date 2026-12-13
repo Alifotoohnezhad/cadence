@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCachedSession, requireWorkspaceAccess } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/permissions/rbac";
+import {
+  canViewApprovalReason,
+  canViewTaskItem,
+  hasPermission,
+  sanitizeUserRefForActor,
+} from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { ProjectModel } from "@/models/Project.model";
 import { TaskModel } from "@/models/Task.model";
@@ -21,13 +26,14 @@ interface TasksPageProps {
 export default async function TasksPage({ params }: TasksPageProps) {
   const session = await getCachedSession();
   if (!session?.user?.id) redirect("/login");
+  const currentUserId = session.user.id;
 
   const { workspaceSlug } = await params;
   const access = await requireWorkspaceAccess(workspaceSlug, session.user.id);
 
   await connectToDatabase();
 
-  const [tasks, projects] = await Promise.all([
+  const [rawTasks, projects] = await Promise.all([
     TaskModel.find({ workspaceId: access.workspaceId, deletedAt: null })
       .sort({ updatedAt: -1 })
       .limit(100)
@@ -36,6 +42,19 @@ export default async function TasksPage({ params }: TasksPageProps) {
       .select("_id name requireManagerApproval")
       .lean(),
   ]);
+
+  const tasks = rawTasks.filter((t) =>
+    canViewTaskItem(
+      access,
+      {
+        status: t.status,
+        assigneeIds: t.assigneeIds.map((id) => id.toString()),
+        reporterId: t.reporterId?.toString() ?? null,
+        submittedById: t.submittedById?.toString() ?? null,
+      },
+      currentUserId
+    )
+  );
 
   const userIds = new Set<string>();
   for (const t of tasks) {
@@ -49,7 +68,11 @@ export default async function TasksPage({ params }: TasksPageProps) {
   const userMap = new Map(
     users.map((u) => [
       u._id.toString(),
-      { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+      sanitizeUserRefForActor(
+        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        access,
+        currentUserId
+      ),
     ])
   );
   const projectMap = new Map(
@@ -89,7 +112,17 @@ export default async function TasksPage({ params }: TasksPageProps) {
           ? t.submittedForApprovalAt.toISOString()
           : null,
         approvedAt: t.approvedAt ? t.approvedAt.toISOString() : null,
-        changeRequestReason: t.changeRequestReason ?? null,
+        changeRequestReason: canViewApprovalReason(
+          access,
+          {
+            assigneeIds: t.assigneeIds.map((id) => id.toString()),
+            reporterId: t.reporterId?.toString() ?? null,
+            submittedById: t.submittedById?.toString() ?? null,
+          },
+          currentUserId
+        )
+          ? (t.changeRequestReason ?? null)
+          : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),

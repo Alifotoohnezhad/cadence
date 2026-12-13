@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
-import { assertPermission } from "@/lib/permissions/rbac";
+import { assertPermission, hasPermission } from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { ActivityLogModel, ProjectModel, TaskModel } from "@/models";
 import { createProjectSchema } from "@/features/workspaces/validations/workspace.schema";
@@ -69,6 +69,7 @@ export async function GET(request: Request, context: RouteContext) {
     ]);
 
     const statMap = new Map(taskStats.map((s) => [s._id.toString(), s]));
+    const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
 
     return ok({
       projects: projects.map((p) => {
@@ -84,7 +85,7 @@ export async function GET(request: Request, context: RouteContext) {
           createdAt: p.createdAt.toISOString(),
           taskCount: stats?.total ?? 0,
           doneCount: stats?.done ?? 0,
-          pendingApprovalCount: stats?.pending ?? 0,
+          pendingApprovalCount: canViewApprovalQueue ? (stats?.pending ?? 0) : 0,
         };
       }),
       pagination: {

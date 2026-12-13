@@ -91,6 +91,13 @@ export interface PasswordChangedEmailEvent extends BaseEmailEvent {
   loginUrl: string;
 }
 
+export interface PasswordResetEmailEvent extends BaseEmailEvent {
+  type: "password_reset";
+  recipientName: string;
+  resetUrl: string;
+  expiresInMinutes?: number;
+}
+
 export type CadenceEmailEvent =
   | WorkspaceInvitationEmailEvent
   | TaskAssignedEmailEvent
@@ -99,4 +106,5 @@ export type CadenceEmailEvent =
   | TaskPendingApprovalEmailEvent
   | RoleChangedEmailEvent
   | MemberRemovedEmailEvent
-  | PasswordChangedEmailEvent;
+  | PasswordChangedEmailEvent
+  | PasswordResetEmailEvent;

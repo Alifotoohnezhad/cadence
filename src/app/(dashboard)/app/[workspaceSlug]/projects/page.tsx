@@ -50,6 +50,7 @@ export default async function ProjectsPage({ params }: ProjectsPageProps) {
   ]);
 
   const statsMap = new Map(taskStats.map((s) => [s._id.toString(), s]));
+  const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
 
   return (
     <ProjectsManager
@@ -70,7 +71,7 @@ export default async function ProjectsPage({ params }: ProjectsPageProps) {
           createdAt: p.createdAt.toISOString(),
           taskCount: s?.total ?? 0,
           doneCount: s?.done ?? 0,
-          pendingApprovalCount: s?.pending ?? 0,
+          pendingApprovalCount: canViewApprovalQueue ? (s?.pending ?? 0) : 0,
         };
       })}
     />

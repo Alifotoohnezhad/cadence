@@ -1,22 +1,34 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { signIn } from "next-auth/react";
+import { useLocale, useTranslations } from "next-intl";
 import {
+  Bell,
   Building2,
+  CheckCircle2,
   KeyRound,
+  Link2,
   Loader2,
   LogOut,
+  Monitor,
   Palette,
+  ShieldCheck,
   Trash2,
+  Unlink,
   User,
+  Users,
 } from "lucide-react";
+import { AccordionItem } from "@/components/ui/accordion";
+import { AvatarUpload } from "@/components/ui/avatar-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { apiFetch } from "@/lib/http/api-client";
@@ -29,18 +41,50 @@ import {
 } from "@/store/api/cadence.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setActivePalette, type PaletteId } from "@/store/slices/ui.slice";
+import type { WorkspaceRole } from "@/types/domain";
+
+interface ConnectedAccountDTO {
+  provider: "google" | "github";
+  email: string | null;
+  connectedAt: string | null;
+}
+
+interface SessionDTO {
+  id: string;
+  userAgent: string;
+  ipAddress: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
 
 interface SettingsSuiteProps {
   workspaceId: string;
   workspaceName: string;
   workspaceSlug: string;
+  userRole: WorkspaceRole;
   defaultInviteRole: string;
   userName: string;
   userEmail: string;
+  userImage: string | null;
+  emailVerified: boolean;
+  hasPassword: boolean;
+  createdAt: string | null;
+  lastLoginAt: string | null;
   emailNotificationsEnabled: boolean;
+  connectedAccounts: ConnectedAccountDTO[];
+  availableProviders: { google: boolean; github: boolean };
   canUpdateWorkspace: boolean;
   canDeleteWorkspace: boolean;
 }
+
+type SettingsSection =
+  | "profile"
+  | "accounts"
+  | "security"
+  | "workspace"
+  | "appearance"
+  | "notifications";
 
 const PALETTES: Array<{ id: PaletteId; name: string; swatch: string }> = [
   { id: "royal-amethyst", name: "Royal Amethyst", swatch: "#6A2FC8" },
@@ -53,13 +97,22 @@ export function SettingsSuite({
   workspaceId,
   workspaceName: initialWsName,
   workspaceSlug,
+  userRole,
   defaultInviteRole: initialInviteRole,
   userName: initialUserName,
   userEmail,
+  userImage: initialUserImage,
+  emailVerified,
+  hasPassword,
+  createdAt,
+  lastLoginAt,
   emailNotificationsEnabled: initialEmailNotif,
+  connectedAccounts: initialConnectedAccounts,
+  availableProviders,
   canUpdateWorkspace,
   canDeleteWorkspace,
 }: SettingsSuiteProps) {
+  const locale = useLocale();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const notify = useNotify();
@@ -67,8 +120,12 @@ export function SettingsSuite({
   const tRoles = useTranslations("roles");
   const tCommon = useTranslations("common");
   const tConfirm = useTranslations("confirm");
+  const tAuth = useTranslations("auth");
+
+  const dateLocale = locale === "fa" ? "fa-IR" : "en-US";
 
   const reduxUserName = useAppSelector((s) => (s.user.hydrated ? s.user.name : initialUserName));
+  const reduxUserImage = useAppSelector((s) => (s.user.hydrated ? s.user.image : initialUserImage));
   const reduxEmailNotif = useAppSelector((s) =>
     s.user.hydrated ? s.user.emailNotificationsEnabled : initialEmailNotif
   );
@@ -84,33 +141,31 @@ export function SettingsSuite({
   const [archiveWorkspaceMutation, { isLoading: archivingWs }] = useArchiveWorkspaceMutation();
   const [changePassword, { isLoading: savingPassword }] = useChangePasswordMutation();
 
-  const [tab, setTab] = useState<"profile" | "appearance" | "workspace" | "password">("profile");
+  const [section, setSection] = useState<SettingsSection>("profile");
 
   // Profile
   const [profileName, setProfileName] = useState(reduxUserName);
   const [emailNotifications, setEmailNotifications] = useState(reduxEmailNotif);
+
+  // Connected Accounts
+  const [accounts, setAccounts] = useState<ConnectedAccountDTO[]>(initialConnectedAccounts);
+  const [busyProvider, setBusyProvider] = useState<"google" | "github" | null>(null);
+
+  // Security & Sessions
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [signingOutOthers, setSigningOutOthers] = useState(false);
+  const [sessions, setSessions] = useState<SessionDTO[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
 
   // Workspace
   const [wsName, setWsName] = useState(reduxWsName);
   const [wsDefaultRole, setWsDefaultRole] = useState(initialInviteRole);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
-  // Change Password
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [signingOutOthers, setSigningOutOthers] = useState(false);
-
-  useEffect(() => {
-    setProfileName(reduxUserName);
-  }, [reduxUserName]);
-
-  useEffect(() => {
-    setEmailNotifications(reduxEmailNotif);
-  }, [reduxEmailNotif]);
-
-  useEffect(() => {
-    setWsName(reduxWsName);
-  }, [reduxWsName]);
+  useEffect(() => setProfileName(reduxUserName), [reduxUserName]);
+  useEffect(() => setEmailNotifications(reduxEmailNotif), [reduxEmailNotif]);
+  useEffect(() => setWsName(reduxWsName), [reduxWsName]);
 
   useEffect(() => {
     const current = document.documentElement.getAttribute("data-palette") as PaletteId | null;
@@ -118,6 +173,45 @@ export function SettingsSuite({
       dispatch(setActivePalette(current));
     }
   }, [dispatch]);
+
+  // Load real active RefreshSessions when user opens Security tab
+  useEffect(() => {
+    if (section !== "security") return;
+    let active = true;
+    setLoadingSessions(true);
+    apiFetch<{
+      currentSessionId: string | null;
+      sessions: Array<{
+        sessionId: string;
+        userAgent: string;
+        ipAddress: string;
+        lastUsedAt: string;
+        expiresAt: string;
+      }>;
+    }>("/api/auth/sessions")
+      .then((res) => {
+        if (!active) return;
+        setSessions(
+          (res.sessions ?? []).map((s) => ({
+            id: s.sessionId,
+            userAgent: s.userAgent || "Browser Session",
+            ipAddress: s.ipAddress || "—",
+            lastUsedAt: s.lastUsedAt,
+            expiresAt: s.expiresAt,
+            isCurrent: Boolean(res.currentSessionId && s.sessionId === res.currentSessionId),
+          }))
+        );
+      })
+      .catch(() => {
+        if (active) setSessions([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSessions(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section]);
 
   function applyPalette(palette: { id: PaletteId; name: string }) {
     dispatch(setActivePalette(palette.id));
@@ -130,13 +224,77 @@ export function SettingsSuite({
     const trimmed = profileName.trim();
     if (trimmed.length < 2) return;
     try {
-      await updateProfile({
-        name: trimmed,
-        emailNotificationsEnabled: emailNotifications,
-      }).unwrap();
+      await updateProfile({ name: trimmed }).unwrap();
       notify.success("profileUpdated");
     } catch (err) {
       notify.apiError(err, "profileUpdateFailed");
+    }
+  }
+
+  async function saveNotificationPreference(nextVal: boolean) {
+    setEmailNotifications(nextVal);
+    try {
+      await updateProfile({ emailNotificationsEnabled: nextVal }).unwrap();
+      notify.success("profileUpdated");
+    } catch (err) {
+      setEmailNotifications(!nextVal);
+      notify.apiError(err, "profileUpdateFailed");
+    }
+  }
+
+  async function handleSaveAvatar(dataUrl: string) {
+    try {
+      await updateProfile({ image: dataUrl }).unwrap();
+      notify.success("avatarUpdated");
+    } catch (err) {
+      notify.apiError(err, "profileUpdateFailed");
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    try {
+      await updateProfile({ image: null }).unwrap();
+      notify.success("avatarRemoved");
+    } catch (err) {
+      notify.apiError(err, "profileUpdateFailed");
+    }
+  }
+
+  async function handleConnectProvider(provider: "google" | "github") {
+    if (!availableProviders[provider]) {
+      notify.error("oauthNotConfigured", {
+        provider: provider === "google" ? "Google" : "GitHub",
+      });
+      return;
+    }
+    setBusyProvider(provider);
+    try {
+      await apiFetch("/api/users/me/accounts", {
+        method: "POST",
+        body: JSON.stringify({ provider }),
+      });
+      await signIn(provider, { callbackUrl: `/app/${workspaceSlug}/settings` });
+    } catch (err) {
+      notify.apiError(err, "oauthStartFailed");
+      setBusyProvider(null);
+    }
+  }
+
+  async function handleDisconnectProvider(provider: "google" | "github") {
+    setBusyProvider(provider);
+    try {
+      await apiFetch("/api/users/me/accounts", {
+        method: "DELETE",
+        body: JSON.stringify({ provider }),
+      });
+      setAccounts((prev) => prev.filter((a) => a.provider !== provider));
+      notify.success("accountDisconnected", {
+        provider: provider === "google" ? "Google" : "GitHub",
+      });
+    } catch (err) {
+      notify.apiError(err, "accountDisconnectFailed");
+    } finally {
+      setBusyProvider(null);
     }
   }
 
@@ -177,6 +335,19 @@ export function SettingsSuite({
     }
   }
 
+  async function revokeSingleSession(sessionId: string) {
+    try {
+      await apiFetch("/api/auth/sessions", {
+        method: "DELETE",
+        body: JSON.stringify({ sessionId }),
+      });
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      notify.success("sessionRevoked");
+    } catch (err) {
+      notify.apiError(err, "signOutOtherDevicesFailed");
+    }
+  }
+
   async function signOutOtherDevices() {
     setSigningOutOthers(true);
     try {
@@ -184,6 +355,7 @@ export function SettingsSuite({
         method: "DELETE",
         body: JSON.stringify({ revokeOthers: true }),
       });
+      setSessions((prev) => prev.filter((s) => s.isCurrent));
       notify.success("signedOutOtherDevices");
     } catch (err) {
       notify.apiError(err, "signOutOtherDevicesFailed");
@@ -192,12 +364,20 @@ export function SettingsSuite({
     }
   }
 
-  const tabs = [
-    { id: "profile" as const, label: t("tabProfile"), icon: User },
-    { id: "appearance" as const, label: t("tabAppearance"), icon: Palette },
-    { id: "workspace" as const, label: t("tabWorkspace"), icon: Building2 },
-    { id: "password" as const, label: t("tabPassword"), icon: KeyRound },
+  const navItems: Array<{ id: SettingsSection; label: string; icon: typeof User }> = [
+    { id: "profile", label: t("tabProfile"), icon: User },
+    { id: "accounts", label: t("tabAccounts"), icon: Link2 },
+    { id: "security", label: t("tabSecurityNav"), icon: ShieldCheck },
+    { id: "workspace", label: t("tabWorkspace"), icon: Building2 },
+    { id: "appearance", label: t("tabAppearance"), icon: Palette },
+    { id: "notifications", label: t("tabNotifications"), icon: Bell },
   ];
+
+  const isProfileDirty = profileName.trim() !== reduxUserName.trim();
+  const isWsDirty = wsName.trim() !== reduxWsName.trim() || wsDefaultRole !== initialInviteRole;
+
+  const googleConn = accounts.find((a) => a.provider === "google");
+  const githubConn = accounts.find((a) => a.provider === "github");
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -208,224 +388,486 @@ export function SettingsSuite({
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
-                tab === item.id
-                  ? "border-amethyst-400 bg-amethyst-600/20 text-foreground shadow-amethyst-glow"
-                  : "border-border/40 bg-white/40 text-muted-foreground hover:text-foreground dark:bg-amethyst-900/40"
-              }`}
-            >
-              <Icon className="h-4 w-4 text-amethyst-400" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Profile Tab */}
-      {tab === "profile" ? (
-        <GlassCard elevated className="max-w-2xl space-y-5">
-          <h2 className="text-base font-bold text-foreground">{t("tabProfile")}</h2>
-          <form onSubmit={saveProfile} className="space-y-4">
-            <Input
-              label={t("fullNameLabel")}
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-              minLength={2}
-              maxLength={80}
-              required
-            />
-            <Input label={t("emailLabel")} value={userEmail} disabled dir="ltr" />
-
-            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-amethyst-400/30 bg-amethyst-600/10 p-3.5">
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-foreground">
-                  {t("emailNotificationsLabel")}
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {t("emailNotificationsDesc")}
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={emailNotifications}
-                onChange={(e) => setEmailNotifications(e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-amethyst-600"
-              />
-            </label>
-
-            <Button type="submit" disabled={savingProfile}>
-              {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              <span>{t("saveProfile")}</span>
-            </Button>
-          </form>
-        </GlassCard>
-      ) : null}
-
-      {/* Appearance & 4-Palette Switcher Tab */}
-      {tab === "appearance" ? (
-        <GlassCard elevated className="max-w-2xl space-y-6">
-          <div className="space-y-2">
-            <h2 className="text-base font-bold text-foreground">{t("modeAndLang")}</h2>
-            <p className="text-xs text-muted-foreground">{t("modeAndLangSub")}</p>
-            <div className="flex items-center gap-3 pt-2">
-              <LanguageSwitcher />
-              <ThemeToggle />
-            </div>
-          </div>
-
-          <div className="space-y-3 border-t border-border/30 pt-5">
-            <h2 className="text-base font-bold text-foreground">{t("palettesTitle")}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {PALETTES.map((p) => (
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Structured Vertical Settings Navigation */}
+        <aside className="lg:col-span-3">
+          <GlassCard className="flex gap-1.5 overflow-x-auto p-2 lg:sticky lg:top-20 lg:flex-col">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
                 <button
-                  key={p.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => applyPalette(p)}
-                  className={`flex items-center justify-between rounded-xl border p-3.5 text-start transition-all ${
-                    activePalette === p.id
-                      ? "border-amethyst-400 bg-amethyst-600/20 shadow-amethyst-glow"
-                      : "border-border/40 bg-white/40 hover:border-amethyst-400/50 dark:bg-amethyst-900/40"
+                  onClick={() => setSection(item.id)}
+                  className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-start text-xs font-semibold transition-all ${
+                    active
+                      ? "border border-amethyst-400/50 bg-amethyst-600/20 text-foreground shadow-sm"
+                      : "border border-transparent text-muted-foreground hover:bg-amethyst-600/10 hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="h-7 w-7 rounded-lg border border-white/25"
-                      style={{ backgroundColor: p.swatch }}
-                    />
-                    <span className="text-xs font-bold text-foreground">{p.name}</span>
-                  </div>
-                  {activePalette === p.id ? <Badge variant="amethyst">{t("active")}</Badge> : null}
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-amethyst-400" : ""}`} />
+                  <span>{item.label}</span>
                 </button>
-              ))}
-            </div>
-          </div>
-        </GlassCard>
-      ) : null}
-
-      {/* Workspace Tab */}
-      {tab === "workspace" ? (
-        <div className="max-w-2xl space-y-6">
-          <GlassCard elevated className="space-y-5">
-            <h2 className="text-base font-bold text-foreground">{t("workspaceTitle")}</h2>
-            <form onSubmit={saveWorkspace} className="space-y-4">
-              <Input
-                label={t("wsNameLabel")}
-                value={wsName}
-                onChange={(e) => setWsName(e.target.value)}
-                disabled={!canUpdateWorkspace}
-              />
-              <Input
-                label={t("wsUrlLabel")}
-                value={`cadence.app/app/${workspaceSlug}`}
-                disabled
-                dir="ltr"
-              />
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-muted-foreground">
-                  {t("defaultRoleLabel")}
-                </label>
-                <select
-                  value={wsDefaultRole}
-                  disabled={!canUpdateWorkspace}
-                  onChange={(e) => setWsDefaultRole(e.target.value)}
-                  className="h-10 w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3 text-xs font-semibold text-foreground dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
-                >
-                  <option value="admin">{tRoles("admin")}</option>
-                  <option value="manager">{tRoles("manager")}</option>
-                  <option value="member">{tRoles("member")}</option>
-                  <option value="guest">{tRoles("guest")}</option>
-                </select>
-              </div>
-              {canUpdateWorkspace ? (
-                <Button type="submit" disabled={savingWs}>
-                  {savingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>{t("saveWorkspace")}</span>
-                </Button>
-              ) : (
-                <p className="text-xs text-muted-foreground">{t("ownerAdminOnly")}</p>
-              )}
-            </form>
+              );
+            })}
           </GlassCard>
+        </aside>
 
-          {canDeleteWorkspace ? (
-            <GlassCard className="space-y-3 border-red-500/40 bg-red-500/10">
-              <h2 className="text-sm font-bold text-red-400">{t("dangerZone")}</h2>
-              <p className="text-xs text-muted-foreground">{t("dangerDesc")}</p>
-              <Button variant="danger" size="sm" onClick={() => setArchiveConfirmOpen(true)}>
-                <Trash2 className="h-4 w-4" />
-                <span>{t("archiveWs")}</span>
-              </Button>
+        {/* Main Section Surface */}
+        <div className="space-y-6 lg:col-span-9">
+          {/* 1. Account & Profile */}
+          {section === "profile" ? (
+            <div className="space-y-6">
+              <GlassCard elevated className="space-y-6">
+                <div>
+                  <h2 className="text-base font-bold text-foreground">{t("profilePhotoTitle")}</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{t("profilePhotoDesc")}</p>
+                </div>
+                <AvatarUpload
+                  name={reduxUserName}
+                  image={reduxUserImage}
+                  busy={savingProfile}
+                  labels={{
+                    upload: t("uploadPhoto"),
+                    replace: t("replacePhoto"),
+                    remove: t("removePhoto"),
+                    cropTitle: t("cropPhotoTitle"),
+                    cropDesc: t("cropPhotoDesc"),
+                    savePhoto: t("savePhoto"),
+                    cancel: tCommon("cancel"),
+                    hint: t("photoHint"),
+                  }}
+                  onInvalidType={() => notify.error("avatarInvalidType")}
+                  onTooLarge={() => notify.error("avatarTooLarge")}
+                  onSaveCropped={handleSaveAvatar}
+                  onRemove={handleRemoveAvatar}
+                />
+              </GlassCard>
+
+              <GlassCard elevated className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">{t("personalInfoTitle")}</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t("personalInfoDesc")}</p>
+                  </div>
+                  {isProfileDirty ? (
+                    <Badge variant="warning">{tCommon("unsavedChanges")}</Badge>
+                  ) : null}
+                </div>
+
+                <form onSubmit={saveProfile} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input
+                      label={t("fullNameLabel")}
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      minLength={2}
+                      maxLength={80}
+                      required
+                    />
+                    <div className="space-y-1.5">
+                      <Input label={t("emailLabel")} value={userEmail} disabled dir="ltr" />
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 ${emailVerified ? "text-emerald-400" : "text-amber-400"}`}
+                        />
+                        <span className="text-muted-foreground">
+                          {emailVerified ? t("emailVerifiedBadge") : t("emailUnverifiedBadge")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 rounded-xl border border-border/30 bg-amethyst-600/5 p-3.5 text-xs sm:grid-cols-2">
+                    <div>
+                      <p className="text-muted-foreground">{t("accountCreatedLabel")}</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {createdAt ? new Date(createdAt).toLocaleDateString(dateLocale) : "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">{t("lastActivityLabel")}</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {lastLoginAt ? new Date(lastLoginAt).toLocaleString(dateLocale) : "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <Button type="submit" disabled={savingProfile || !isProfileDirty}>
+                    {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    <span>{t("saveProfile")}</span>
+                  </Button>
+                </form>
+              </GlassCard>
+            </div>
+          ) : null}
+
+          {/* 2. Connected Accounts */}
+          {section === "accounts" ? (
+            <GlassCard elevated className="space-y-5">
+              <div>
+                <h2 className="text-base font-bold text-foreground">{t("connectedAccountsTitle")}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t("connectedAccountsDesc")}</p>
+              </div>
+
+              <div className="space-y-3">
+                {(
+                  [
+                    { id: "google" as const, title: "Google", conn: googleConn },
+                    { id: "github" as const, title: "GitHub", conn: githubConn },
+                  ] as const
+                ).map((item) => {
+                  const isConnected = Boolean(item.conn);
+                  const isConfigured = availableProviders[item.id];
+                  const isLastMethod = !hasPassword && accounts.length <= 1 && isConnected;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border/35 bg-white/50 p-4 dark:bg-amethyst-900/45"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-foreground">{item.title}</span>
+                          <Badge variant={isConnected ? "success" : "amethyst"}>
+                            {isConnected ? t("connectedBadge") : t("disconnectedBadge")}
+                          </Badge>
+                        </div>
+                        {isConnected ? (
+                          <p className="text-xs text-muted-foreground">
+                            <span dir="ltr">{item.conn?.email ?? userEmail}</span>
+                            {item.conn?.connectedAt
+                              ? ` · ${new Date(item.conn.connectedAt).toLocaleDateString(dateLocale)}`
+                              : ""}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            {isConfigured
+                              ? t("notConnectedHint", { provider: item.title })
+                              : t("providerSetupRequired", { provider: item.title })}
+                          </p>
+                        )}
+                      </div>
+
+                      {isConnected ? (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="sm"
+                          disabled={busyProvider !== null || isLastMethod}
+                          title={isLastMethod ? t("lastMethodGuard") : undefined}
+                          onClick={() => handleDisconnectProvider(item.id)}
+                        >
+                          {busyProvider === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Unlink className="h-3.5 w-3.5 text-red-400" />
+                          )}
+                          <span>{t("disconnectBtn")}</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="sm"
+                          disabled={busyProvider !== null}
+                          onClick={() => handleConnectProvider(item.id)}
+                        >
+                          {busyProvider === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Link2 className="h-3.5 w-3.5 text-amethyst-400" />
+                          )}
+                          <span>{t("connectBtn")}</span>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </GlassCard>
+          ) : null}
+
+          {/* 3. Password & Security */}
+          {section === "security" ? (
+            <div className="space-y-6">
+              <GlassCard elevated className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-amethyst-400" />
+                      <h2 className="text-base font-bold text-foreground">
+                        {t("changePasswordTitle")}
+                      </h2>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{t("passwordSub")}</p>
+                  </div>
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-semibold text-amethyst-400 hover:text-amethyst-300"
+                  >
+                    {tAuth("forgotPassword")}
+                  </Link>
+                </div>
+
+                <form onSubmit={updatePassword} className="grid gap-4 sm:grid-cols-2">
+                  <Input
+                    type="password"
+                    label={t("currentPassLabel")}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required={hasPassword}
+                  />
+                  <Input
+                    type="password"
+                    label={t("newPassLabel")}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                  />
+                  <div className="sm:col-span-2">
+                    <Button type="submit" disabled={savingPassword}>
+                      {savingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      <span>{t("updatePassBtn")}</span>
+                    </Button>
+                  </div>
+                </form>
+              </GlassCard>
+
+              <GlassCard elevated className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-foreground">{t("activeSessionsTitle")}</h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t("otherDevicesDesc")}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="glass"
+                    size="sm"
+                    disabled={signingOutOthers}
+                    onClick={signOutOtherDevices}
+                  >
+                    {signingOutOthers ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <LogOut className="h-4 w-4 text-amethyst-400" />
+                    )}
+                    <span>{t("signOutOthers")}</span>
+                  </Button>
+                </div>
+
+                {loadingSessions ? (
+                  <div className="flex justify-center py-6">
+                    <Loader2 className="h-5 w-5 animate-spin text-amethyst-400" />
+                  </div>
+                ) : sessions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">{t("noSessions")}</p>
+                ) : (
+                  <ul className="divide-y divide-border/25">
+                    {sessions.map((s) => (
+                      <li
+                        key={s.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Monitor className="h-4 w-4 shrink-0 text-amethyst-400" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate font-semibold text-foreground" dir="ltr">
+                                {s.userAgent.slice(0, 56)}
+                              </p>
+                              {s.isCurrent ? (
+                                <Badge variant="success" className="text-[10px]">
+                                  {t("currentBadge")}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground" dir="ltr">
+                              IP: {s.ipAddress} ·{" "}
+                              {new Date(s.lastUsedAt).toLocaleString(dateLocale)}
+                            </p>
+                          </div>
+                        </div>
+                        {!s.isCurrent ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => revokeSingleSession(s.id)}
+                            className="text-red-400 hover:bg-red-500/10"
+                          >
+                            {t("revokeSessionBtn")}
+                          </Button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </GlassCard>
+
+              <AccordionItem
+                title={t("privacyOverviewTitle")}
+                subtitle={t("privacyOverviewSub")}
+                icon={<ShieldCheck className="h-4 w-4" />}
+              >
+                <ul className="space-y-2 text-xs text-muted-foreground">
+                  <li>• {t("privacyPoint1")}</li>
+                  <li>• {t("privacyPoint2")}</li>
+                  <li>• {t("privacyPoint3")}</li>
+                </ul>
+              </AccordionItem>
+            </div>
+          ) : null}
+
+          {/* 4. Workspace & Team */}
+          {section === "workspace" ? (
+            <div className="space-y-6">
+              <GlassCard elevated className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-foreground">{t("workspaceTitle")}</h2>
+                  {isWsDirty ? <Badge variant="warning">{tCommon("unsavedChanges")}</Badge> : null}
+                </div>
+                <form onSubmit={saveWorkspace} className="space-y-4">
+                  <Input
+                    label={t("wsNameLabel")}
+                    value={wsName}
+                    onChange={(e) => setWsName(e.target.value)}
+                    disabled={!canUpdateWorkspace}
+                  />
+                  <Input
+                    label={t("wsUrlLabel")}
+                    value={`cadence.app/app/${workspaceSlug}`}
+                    disabled
+                    dir="ltr"
+                  />
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-muted-foreground">
+                      {t("defaultRoleLabel")}
+                    </label>
+                    <SelectMenu
+                      value={wsDefaultRole}
+                      disabled={!canUpdateWorkspace}
+                      onChange={setWsDefaultRole}
+                      options={[
+                        { value: "admin", label: tRoles("admin") },
+                        { value: "manager", label: tRoles("manager") },
+                        { value: "member", label: tRoles("member") },
+                        { value: "guest", label: tRoles("guest") },
+                      ]}
+                    />
+                  </div>
+                  {canUpdateWorkspace ? (
+                    <Button type="submit" disabled={savingWs || !isWsDirty}>
+                      {savingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      <span>{t("saveWorkspace")}</span>
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">{t("ownerAdminOnly")}</p>
+                  )}
+                </form>
+              </GlassCard>
+
+              <GlassCard className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amethyst-600/15 text-amethyst-400">
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">{t("teamShortcutTitle")}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {t("teamShortcutDesc", { role: tRoles(userRole) })}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="glass" size="sm" asChild>
+                  <Link href={`/app/${workspaceSlug}/members`}>{t("manageTeamBtn")}</Link>
+                </Button>
+              </GlassCard>
+
+              {canDeleteWorkspace ? (
+                <GlassCard className="space-y-3 border-red-500/40 bg-red-500/10">
+                  <h2 className="text-sm font-bold text-red-400">{t("dangerZone")}</h2>
+                  <p className="text-xs text-muted-foreground">{t("dangerDesc")}</p>
+                  <Button variant="danger" size="sm" onClick={() => setArchiveConfirmOpen(true)}>
+                    <Trash2 className="h-4 w-4" />
+                    <span>{t("archiveWs")}</span>
+                  </Button>
+                </GlassCard>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* 5. Appearance & Localization */}
+          {section === "appearance" ? (
+            <GlassCard elevated className="space-y-6">
+              <div className="space-y-2">
+                <h2 className="text-base font-bold text-foreground">{t("modeAndLang")}</h2>
+                <p className="text-xs text-muted-foreground">{t("modeAndLangSub")}</p>
+                <div className="flex items-center gap-3 pt-2">
+                  <LanguageSwitcher />
+                  <ThemeToggle />
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-border/30 pt-5">
+                <h2 className="text-base font-bold text-foreground">{t("palettesTitle")}</h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {PALETTES.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyPalette(p)}
+                      className={`flex items-center justify-between rounded-xl border p-3.5 text-start transition-all ${
+                        activePalette === p.id
+                          ? "border-amethyst-400 bg-amethyst-600/20 shadow-amethyst-glow"
+                          : "border-border/40 bg-white/40 hover:border-amethyst-400/50 dark:bg-amethyst-900/40"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="h-7 w-7 rounded-lg border border-white/25"
+                          style={{ backgroundColor: p.swatch }}
+                        />
+                        <span className="text-xs font-bold text-foreground">{p.name}</span>
+                      </div>
+                      {activePalette === p.id ? (
+                        <Badge variant="amethyst">{t("active")}</Badge>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </GlassCard>
+          ) : null}
+
+          {/* 6. Notifications & Email Preferences */}
+          {section === "notifications" ? (
+            <GlassCard elevated className="space-y-5">
+              <div>
+                <h2 className="text-base font-bold text-foreground">{t("tabNotifications")}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t("notificationsSub")}</p>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-amethyst-400/30 bg-amethyst-600/10 p-4">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-foreground">
+                    {t("emailNotificationsLabel")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{t("emailNotificationsDesc")}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={emailNotifications}
+                  onChange={(e) => void saveNotificationPreference(e.target.checked)}
+                  className="h-4 w-4 shrink-0 accent-amethyst-600"
+                />
+              </label>
+
+              <p className="text-[11px] text-muted-foreground">{t("securityEmailsAlwaysOn")}</p>
             </GlassCard>
           ) : null}
         </div>
-      ) : null}
-
-      {/* Change Password Tab — Clean, user-friendly, zero internal token jargon */}
-      {tab === "password" ? (
-        <div className="max-w-2xl space-y-6">
-          <GlassCard elevated className="space-y-5">
-            <div>
-              <div className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-amethyst-400" />
-                <h2 className="text-base font-bold text-foreground">{t("changePasswordTitle")}</h2>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{t("passwordSub")}</p>
-            </div>
-            <form onSubmit={updatePassword} className="grid gap-4 sm:grid-cols-2">
-              <Input
-                type="password"
-                label={t("currentPassLabel")}
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-              />
-              <Input
-                type="password"
-                label={t("newPassLabel")}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-              />
-              <div className="sm:col-span-2">
-                <Button type="submit" disabled={savingPassword}>
-                  {savingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  <span>{t("updatePassBtn")}</span>
-                </Button>
-              </div>
-            </form>
-          </GlassCard>
-
-          <GlassCard className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">{t("otherDevicesTitle")}</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">{t("otherDevicesDesc")}</p>
-            </div>
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              disabled={signingOutOthers}
-              onClick={signOutOtherDevices}
-            >
-              {signingOutOthers ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <LogOut className="h-4 w-4 text-amethyst-400" />
-              )}
-              <span>{t("signOutOthers")}</span>
-            </Button>
-          </GlassCard>
-        </div>
-      ) : null}
+      </div>
 
       <ConfirmDialog
         open={archiveConfirmOpen}

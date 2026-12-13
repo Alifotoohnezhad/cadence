@@ -2,7 +2,13 @@ import mongoose from "mongoose";
 import { AppError, handleApiError, ok } from "@/lib/api/response";
 import { requireAuthenticatedUser, requireWorkspaceAccess } from "@/lib/auth/session";
 import { dispatchLocalizedEmailEvent, getAppBaseUrl } from "@/lib/email/email.service";
-import { assertCanTransitionTaskStatus, assertPermission } from "@/lib/permissions/rbac";
+import {
+  assertCanTransitionTaskStatus,
+  assertPermission,
+  canViewApprovalReason,
+  hasPermission,
+  sanitizeUserRefForActor,
+} from "@/lib/permissions/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
   ActivityLogModel,
@@ -35,6 +41,18 @@ export async function GET(request: Request, context: RouteContext) {
     const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
     const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit") || "50") || 50));
 
+    const canViewApprovalQueue = hasPermission(access, "approvals:view_queue");
+
+    // Prevent non-approvers from querying the Manager Approval Queue via query param manipulation
+    if (status === "pending_approval" && !canViewApprovalQueue && assignee !== "me") {
+      throw new AppError(
+        "APPROVAL_QUEUE_FORBIDDEN",
+        "Only authorized managers can access the workspace approval queue.",
+        403
+      );
+    }
+
+    const andClauses: Record<string, unknown>[] = [];
     const filter: Record<string, unknown> = {
       workspaceId: access.workspaceId,
       deletedAt: null,
@@ -54,13 +72,37 @@ export async function GET(request: Request, context: RouteContext) {
     } else if (assignee && mongoose.Types.ObjectId.isValid(assignee)) {
       filter.assigneeIds = assignee;
     }
+
+    // Enforce Approval Queue confidentiality at the MongoDB query layer
+    if (!canViewApprovalQueue) {
+      if (access.role === "guest") {
+        andClauses.push({ status: { $ne: "pending_approval" } });
+      } else {
+        const userObjectId = new mongoose.Types.ObjectId(user.id);
+        andClauses.push({
+          $or: [
+            { status: { $ne: "pending_approval" } },
+            { assigneeIds: userObjectId },
+            { reporterId: userObjectId },
+            { submittedById: userObjectId },
+          ],
+        });
+      }
+    }
+
     if (search) {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.$or = [
-        { title: { $regex: escaped, $options: "i" } },
-        { description: { $regex: escaped, $options: "i" } },
-        { labels: { $regex: escaped, $options: "i" } },
-      ];
+      andClauses.push({
+        $or: [
+          { title: { $regex: escaped, $options: "i" } },
+          { description: { $regex: escaped, $options: "i" } },
+          { labels: { $regex: escaped, $options: "i" } },
+        ],
+      });
+    }
+
+    if (andClauses.length > 0) {
+      filter.$and = andClauses;
     }
 
     const [tasks, total, projects] = await Promise.all([
@@ -89,7 +131,11 @@ export async function GET(request: Request, context: RouteContext) {
     const userMap = new Map(
       users.map((u) => [
         u._id.toString(),
-        { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+        sanitizeUserRefForActor(
+          { id: u._id.toString(), name: u.name, email: u.email, image: u.image ?? null },
+          access,
+          user.id
+        ),
       ])
     );
     const projectMap = new Map(
@@ -126,7 +172,17 @@ export async function GET(request: Request, context: RouteContext) {
           ? t.submittedForApprovalAt.toISOString()
           : null,
         approvedAt: t.approvedAt ? t.approvedAt.toISOString() : null,
-        changeRequestReason: t.changeRequestReason ?? null,
+        changeRequestReason: canViewApprovalReason(
+          access,
+          {
+            assigneeIds: t.assigneeIds.map((id) => id.toString()),
+            reporterId: t.reporterId?.toString() ?? null,
+            submittedById: t.submittedById?.toString() ?? null,
+          },
+          user.id
+        )
+          ? (t.changeRequestReason ?? null)
+          : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),

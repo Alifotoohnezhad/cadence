@@ -51,8 +51,25 @@ export async function PATCH(request: Request, context: RouteContext) {
       );
     }
 
-    if (access.role === "admin" && target.role === "admin" && parsed.role) {
-      throw new AppError("FORBIDDEN", "Only the Workspace Owner can change another Admin's role.", 403);
+    if (access.role === "admin" && (target.role === "admin" || parsed.role === "admin")) {
+      throw new AppError(
+        "FORBIDDEN",
+        "Only the Workspace Owner can assign or modify Administrator roles.",
+        403
+      );
+    }
+
+    // Guests can never hold elevated custom permission overrides
+    const effectiveNextRole = parsed.role ?? target.role;
+    if (effectiveNextRole === "guest" && parsed.customPermissions) {
+      const hasAnyGrant = Object.values(parsed.customPermissions).some(Boolean);
+      if (hasAnyGrant) {
+        throw new AppError(
+          "FORBIDDEN",
+          "Guest role is strictly read/comment-only and cannot receive elevated overrides.",
+          403
+        );
+      }
     }
 
     if (parsed.role) {

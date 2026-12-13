@@ -12,13 +12,14 @@ import {
   Search,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { useNotify } from "@/lib/notifications/use-notify";
 import { useCreateProjectMutation, useDeleteProjectMutation } from "@/store/api/cadence.api";
 import type { ProjectItemDTO } from "@/features/tasks/types";
@@ -157,18 +158,21 @@ export function ProjectsManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label={t("colStatus")}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-[10px] border border-amethyst-200/80 bg-white/85 px-3 text-xs font-semibold text-foreground outline-none dark:border-amethyst-400/35 dark:bg-amethyst-900/75"
-          >
-            <option value="all">{t("allStatuses")}</option>
-            <option value="active">{tStatus("active")}</option>
-            <option value="planning">{tStatus("planning")}</option>
-            <option value="on_hold">{tStatus("on_hold")}</option>
-            <option value="completed">{tStatus("completed")}</option>
-          </select>
+          <div className="w-40">
+            <SelectMenu
+              size="sm"
+              ariaLabel={t("colStatus")}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: "all", label: t("allStatuses") },
+                { value: "active", label: tStatus("active") },
+                { value: "planning", label: tStatus("planning") },
+                { value: "on_hold", label: tStatus("on_hold") },
+                { value: "completed", label: tStatus("completed") },
+              ]}
+            />
+          </div>
 
           <div className="flex items-center rounded-[10px] border border-border/40 p-0.5">
             <button
@@ -334,29 +338,14 @@ export function ProjectsManager({
       )}
 
       {/* Create Project Modal */}
-      {createOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-amethyst-950/70 px-4 backdrop-blur-sm"
-          onClick={() => setCreateOpen(false)}
-        >
-          <GlassCard
-            elevated
-            className="w-full max-w-lg animate-fade-up space-y-5 p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">{t("modalTitle")}</h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                aria-label={tCommon("cancel")}
-                className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateProject} className="space-y-4">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={t("modalTitle")}
+        size="md"
+        closeLabel={tCommon("cancel")}
+      >
+        <form onSubmit={handleCreateProject} className="space-y-4">
               <Input
                 label={t("nameLabel")}
                 placeholder={t("namePlaceholder")}
@@ -375,7 +364,7 @@ export function ProjectsManager({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={t("descPlaceholder")}
-                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3.5 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-amethyst-400 dark:border-amethyst-400/30 dark:bg-amethyst-950/65"
+                  className="w-full rounded-[10px] border border-amethyst-200/80 bg-white/90 px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-amethyst-400 focus:ring-2 focus:ring-amethyst-400/30 dark:border-amethyst-400/25 dark:bg-amethyst-900/75"
                 />
               </div>
 
@@ -420,10 +409,8 @@ export function ProjectsManager({
                   <span>{t("createCta")}</span>
                 </Button>
               </div>
-            </form>
-          </GlassCard>
-        </div>
-      ) : null}
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={projectToDelete !== null}
